@@ -31,6 +31,7 @@ import * as noteAPI from "@/storage/notes";
 import { drawerOpen } from "@/storage/state";
 import { ref } from "vue";
 import Notes, { notesOrder } from "./notes.vue";
+import Clips from "./clips.vue";
 import CarbonDocumentAdd from "~icons/carbon/document-add";
 import CarbonCode from "~icons/carbon/code";
 import DrawerToggle from "@/components/drawer-toggle.vue";
@@ -109,6 +110,7 @@ function toggleOrder() {
     </div>
     <div class="mdst-drawer-body">
       <Notes />
+      <Clips />
     </div>
   </dialog>
 </template>

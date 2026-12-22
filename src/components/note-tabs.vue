@@ -1,28 +1,42 @@
 <script setup lang="ts">
 import { closeNote, openNote, tabGroups } from "@/storage/tabGroups";
-import { notes, TListNote } from "@/storage/notes";
-import { NodeObject } from "genosdb";
+import { notes } from "@/storage/notes";
+import { clips } from "@/storage/clips";
 import { computed } from "vue";
 import CarbonClose from "~icons/carbon/close";
 import { ITabGroup } from "@/storage/indexeddb";
 
+interface TabItem {
+  id: string;
+  name: string;
+}
+
 const tabs = computed(() => {
-  const final = tabGroups.value.reduce<Record<string, [ITabGroup, NodeObject<TListNote>[]]>>(
-    (groups, group) => {
-      if (group.id === undefined) return groups;
+  const items = new Map<string, string>();
 
-      groups[group.id] ??= [group, []];
+  for (const [id, note] of notes.value.index) {
+    items.set(id, note.value.name);
+  }
 
-      for (const edge of group.notes) {
-        if (notes.value.index.has(edge)) {
-          groups[group.id][1].push(notes.value.index.get(edge) as NodeObject<TListNote>);
-        }
+  for (const [id, clip] of clips.value.index) {
+    items.set(id, clip.value.name);
+  }
+
+  const final = tabGroups.value.reduce<Record<string, [ITabGroup, TabItem[]]>>((groups, group) => {
+    if (group.id === undefined) return groups;
+
+    groups[group.id] ??= [group, []];
+
+    for (const edge of group.notes) {
+      const name = items.get(edge);
+
+      if (name !== undefined) {
+        groups[group.id][1].push({ id: edge, name });
       }
+    }
 
-      return groups;
-    },
-    {},
-  );
+    return groups;
+  }, {});
 
   return Object.values(final);
 });
@@ -36,10 +50,10 @@ function handleRemove(e: Event, id: string, groupId: number) {
 
 <template>
   <div class="tabs-container">
-    <template v-for="[tab, notes] in tabs" :key="tab.id">
+    <template v-for="[tab, tabItems] in tabs" :key="tab.id">
       <div class="mdst-tabs-list" role="tablist" v-if="tabs.length">
         <button
-          v-for="{ id: noteId, value: { name: noteName } } in notes"
+          v-for="{ id: noteId, name: noteName } in tabItems"
           :key="noteId"
           class="mdst-tab"
           role="tab"

@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "type-check": "vue-tsc --noEmit",
-    "dev": "caddy run & vite -c vite.app.config.ts",
+    "dev": "caddy run & vite -c vite.app.config.ts --port 5174",
+    "dev:extension": "vite -c vite.extension.config.ts --port 5175",
     "build": "vue-tsc -b && vite build -c vite.app.config.ts",
+    "build:extension": "vue-tsc -b && vite build -c vite.extension.config.ts",
     "format": "bun oxfmt",
     "test": "bun test"
   },

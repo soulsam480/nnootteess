@@ -13,6 +13,7 @@ import { forgetLegacyKey } from "@/storage/notes";
 import { startState } from "@/storage/state";
 import { computed, reactive } from "vue";
 import { LocalStorage } from "@/storage/local";
+import { startClips } from "@/storage/clips";
 import { startNotes } from "@/storage/notes";
 import { startTabGroups } from "@/storage/tabGroups";
 import { startDirectory } from "@/storage/directory";
@@ -68,6 +69,7 @@ function activate(activeAddress: string) {
 
   startState(activeAddress, isLoggedIn);
   startNotes(activeAddress, isLoggedIn);
+  startClips(activeAddress, isLoggedIn);
   startTabGroups(activeAddress, isLoggedIn);
   startDirectory(activeAddress, isLoggedIn);
 }
@@ -141,9 +143,6 @@ async function logout(storage: LocalStorage) {
 }
 
 // UNSAFE persist memonic temporary
-// since web authentication is not available inside
-// chrome extensions
-
 async function persistMnemonicUnsafe(mnemonic: string, storage: LocalStorage, ttl: Ttl) {
   await storage.set(PASS_KEY, {
     mnemonic,
