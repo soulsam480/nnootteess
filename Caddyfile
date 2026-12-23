@@ -1,4 +1,4 @@
 notesx2.test {
         tls internal
-	reverse_proxy localhost:5173
+	reverse_proxy localhost:5174
 }

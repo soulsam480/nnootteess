@@ -24,13 +24,13 @@ jobs:
         run: bun install
 
       - name: Build extension
-        run: bun run build
+        run: bun run build:extension
 
       - name: Upload release asset
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: ./release/nnootteess.zip
+          file: ./release/notesx2.zip
           asset_name: nnootteess-extension-${{ github.event.release.tag_name }}.zip
           tag: ${{ github.ref }}
           overwrite: true

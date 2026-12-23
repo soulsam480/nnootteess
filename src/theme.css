@@ -498,6 +498,19 @@ body {
         color: var(--mdst-color-fg);
         font-weight: 600;
       }
+
+      .clips-section__label {
+        margin: 0;
+        padding: var(--mdst-space-1) var(--mdst-space-2) 0
+          calc(var(--mdst-space-2) + var(--mdst-space-sm));
+        font-size: var(--mdst-text-xs);
+        font-weight: 600;
+        color: var(--mdst-color-muted);
+      }
+
+      ul.notes.clips-list {
+        padding-top: var(--mdst-space-1);
+      }
     }
 
     .tabs-container {
@@ -644,6 +657,70 @@ body {
       .mdst-input,
       .mdst-dropdown {
         padding: var(--mdst-space-xs) var(--mdst-space-sm);
+      }
+
+      .clip-url {
+        display: flex;
+        align-items: center;
+        gap: var(--mdst-space-1);
+        min-width: 0;
+        padding: var(--mdst-space-xs) var(--mdst-space-sm);
+        border: var(--mdst-border-width) solid var(--mdst-color-border);
+        border-radius: var(--mdst-radius);
+        background: var(--mdst-color-panel-bg);
+        color: var(--mdst-color-fg);
+        font-size: var(--mdst-text-sm);
+        text-decoration: none;
+
+        &:hover {
+          border-color: var(--mdst-color-fg);
+        }
+
+        &:focus-visible {
+          outline: var(--mdst-border-width) solid var(--mdst-color-focus);
+          outline-offset: var(--mdst-border-width);
+        }
+
+        svg {
+          flex-shrink: 0;
+        }
+
+        .mdst-truncate {
+          min-width: 0;
+        }
+      }
+
+      .clip-selection {
+        height: calc(
+          calc(100vh - calc(var(--mdst-space-8) + var(--mdst-space-6) + 36px + 38px)) -
+            calc(
+              1.5 * var(--mdst-text-sm) + 2 * var(--mdst-space-xs) + 2 * var(--mdst-border-width)
+            ) -
+            var(--mdst-space-2)
+        );
+        min-width: 0;
+        min-height: 6rem;
+        padding: var(--mdst-space-2);
+        overflow-y: auto;
+        border: var(--mdst-border-width) solid var(--mdst-color-border);
+        border-radius: var(--mdst-radius);
+        background: var(--mdst-color-editor-bg);
+        color: var(--mdst-color-fg);
+
+        &:focus-visible {
+          outline: var(--mdst-border-width) solid var(--mdst-color-focus);
+          outline-offset: var(--mdst-border-width);
+        }
+      }
+
+      .clip-selection__content {
+        margin: 0;
+        font-family: var(--mdst-font-mono);
+        font-size: var(--mdst-text-sm);
+        line-height: var(--mdst-line-height);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        word-break: break-word;
       }
 
       .code-editor-wrapper,

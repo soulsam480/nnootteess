@@ -17,12 +17,29 @@ const activeNoteIds = computed(() =>
   }, []),
 );
 
-watch(activeNoteIds, (value) => {
+watch(activeNoteIds, (value, oldValue) => {
   if (value.length === 0) {
     lastFocusedNote.value = null;
-  } else if (lastFocusedNote.value === null) {
-    lastFocusedNote.value = value[0][1];
+    return;
   }
+
+  if (lastFocusedNote.value === null) {
+    lastFocusedNote.value = value[0][1];
+    return;
+  }
+
+  const activeIds = value.map(([, id]) => id);
+
+  if (activeIds.includes(lastFocusedNote.value)) {
+    return;
+  }
+
+  const previous = oldValue.find(([, id]) => id === lastFocusedNote.value);
+  const sameGroup = previous ? value.find(([tabId]) => tabId === previous[0]) : undefined;
+  const preferred =
+    sameGroup ?? value.find(([tabId]) => tabId === lastFocusedTab.value) ?? value[0];
+
+  lastFocusedNote.value = preferred[1];
 });
 
 async function all(userId: string) {

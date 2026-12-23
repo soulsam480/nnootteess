@@ -20,6 +20,8 @@ import {
 } from "vue";
 import { activeNoteIds } from "./storage/tabGroups";
 import DeleteNoteConfirmation from "./components/delete-note-confirmation.vue";
+import ClipReceiver from "./components/clip-receiver.vue";
+import DocumentTitle from "./components/document-title.vue";
 import EmptyState from "./components/empty-state.vue";
 import ImportNotes from "./components/import-notes.vue";
 import Settings from "./components/settings.vue";
@@ -118,6 +120,8 @@ onMounted(() => {
 
   <template v-if="user.state === 'authenticated' && user.id">
     <DeleteNoteConfirmation />
+    <ClipReceiver />
+    <DocumentTitle />
     <CommandBar />
     <ImportNotes />
     <Settings />
