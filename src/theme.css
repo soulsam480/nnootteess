@@ -94,6 +94,23 @@ html {
   overflow: hidden;
 }
 
+/* Keep anchored popovers inside the viewport when the preferred side overflows. */
+@supports (position-area: bottom) {
+  .mdst-popover.mdst-popover--anchored {
+    position-try-fallbacks: flip-block, flip-inline;
+  }
+
+  .mdst-popover.note-actions[data-placement] {
+    position-try-fallbacks: none;
+  }
+
+  .mdst-popover.note-actions[data-placement="top"] {
+    position-area: top;
+    margin-top: 0;
+    margin-bottom: var(--mdst-space-xs);
+  }
+}
+
 body {
   font-family: var(--mdst-font-sans);
   font-size: var(--mdst-text-sm);
