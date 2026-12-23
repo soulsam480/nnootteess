@@ -11,8 +11,10 @@ import { toggleDrawer } from "@/storage/state";
 import CarbonDocument from "~icons/carbon/document";
 import CarbonCode from "~icons/carbon/code";
 import { formatDate } from "@/utils/date";
-import { onLongPress, useMediaQuery, useStorage } from "@vueuse/core";
+import { onLongPress, useEventListener, useMediaQuery, useStorage } from "@vueuse/core";
 import { NodeObject } from "genosdb";
+import { createLongPressClickGuard } from "@/utils/long-press";
+import { showAnchoredPopover } from "@/utils/popover";
 import { LANG_TO_COLOR } from "@/utils/codemirror";
 import { activeNoteIds, lastFocusedTab, openNote } from "@/storage/tabGroups";
 import CarbonPin from "~icons/carbon/pin";
@@ -122,6 +124,10 @@ const hasNotes = computed(() => {
 const isSmallScreen = useMediaQuery("(max-width: 600px)");
 
 const notesList = useTemplateRef("notesList");
+const longPressClickGuard = createLongPressClickGuard();
+
+useEventListener(document, "pointerdown", longPressClickGuard.disarm, { capture: true });
+useEventListener(document, "keydown", longPressClickGuard.disarm, { capture: true });
 
 function noteIdFromEvent(event: MouseEvent) {
   const parent = (event.currentTarget as HTMLButtonElement).closest<
@@ -135,7 +141,10 @@ function noteIdFromEvent(event: MouseEvent) {
 
 function handleToggle(event: ToggleEvent) {
   if (event.newState === "closed") {
-    (event.target as HTMLElement).removeAttribute("data-note");
+    const pop = event.target as HTMLElement;
+
+    pop.removeAttribute("data-note");
+    pop.removeAttribute("data-placement");
   }
 }
 
@@ -143,9 +152,7 @@ function openPopover(source: HTMLElement, id: string) {
   const pop = document.querySelector<HTMLElement>("#note-actions");
 
   pop?.setAttribute("data-note", id);
-
-  // @ts-expect-error types are wrong
-  pop?.showPopover({ source });
+  showAnchoredPopover(pop, source);
 }
 
 function closePopover() {
@@ -206,6 +213,12 @@ function handleClick(
   note: NodeObject<noteAPI.TListNote> | undefined,
   split?: boolean,
 ) {
+  if (longPressClickGuard.consume()) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+
   closePopover();
   event.stopPropagation();
 
@@ -276,6 +289,7 @@ onLongPress(
     );
 
     if (noteId) {
+      longPressClickGuard.arm();
       openPopover(event.target, noteId);
     }
   },

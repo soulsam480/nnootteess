@@ -3,8 +3,10 @@ import * as clipAPI from "@/storage/clips";
 import { activeNoteIds, openNote } from "@/storage/tabGroups";
 import { toggleDrawer } from "@/storage/state";
 import { computed, ref, useTemplateRef } from "vue";
-import { onLongPress, useMediaQuery } from "@vueuse/core";
+import { onLongPress, useEventListener, useMediaQuery } from "@vueuse/core";
 import { formatDate } from "@/utils/date";
+import { createLongPressClickGuard } from "@/utils/long-press";
+import { showAnchoredPopover } from "@/utils/popover";
 import { NodeObject } from "genosdb";
 import CarbonBookmark from "~icons/carbon/bookmark";
 import ClipActions from "./clip-actions.vue";
@@ -16,10 +18,17 @@ const hasClips = computed(() => clipAPI.clips.value.clips.length > 0);
 const clipsToShow = computed(() => clipAPI.clips.value.clips);
 const isSmallScreen = useMediaQuery("(max-width: 600px)");
 const clipsList = useTemplateRef<HTMLUListElement>("clipsList");
+const longPressClickGuard = createLongPressClickGuard();
+
+useEventListener(document, "pointerdown", longPressClickGuard.disarm, { capture: true });
+useEventListener(document, "keydown", longPressClickGuard.disarm, { capture: true });
 
 function handleToggle(event: ToggleEvent) {
   if (event.newState === "closed") {
-    (event.target as HTMLElement).removeAttribute("data-clip");
+    const pop = event.target as HTMLElement;
+
+    pop.removeAttribute("data-clip");
+    pop.removeAttribute("data-placement");
   }
 }
 
@@ -27,9 +36,7 @@ function openPopover(source: HTMLElement, id: string) {
   const pop = document.querySelector<HTMLElement>("#clip-actions");
 
   pop?.setAttribute("data-clip", id);
-
-  // @ts-expect-error types are wrong
-  pop?.showPopover({ source });
+  showAnchoredPopover(pop, source);
 }
 
 function closePopover() {
@@ -56,6 +63,12 @@ function deleteClip(event: MouseEvent) {
 }
 
 function openClip(event: MouseEvent, clip: NodeObject<clipAPI.TListClip>) {
+  if (longPressClickGuard.consume()) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+
   closePopover();
   event.stopPropagation();
 
@@ -83,6 +96,7 @@ onLongPress(
     const clipId = event.target.closest<HTMLElement>("li.link")?.id.replace("clip-", "");
 
     if (clipId) {
+      longPressClickGuard.arm();
       openPopover(event.target, clipId);
     }
   },
