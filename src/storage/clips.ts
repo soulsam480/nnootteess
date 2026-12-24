@@ -168,13 +168,29 @@ function clipName(title: string, url: URL, rawUrl: string): string {
   return url.host || rawUrl;
 }
 
+function toListClips(results: NodeObject[]): NodeObject<TListClip>[] {
+  return results.map((it) => {
+    const { sec: _, ...rest } = it.value;
+
+    return { ...it, value: { ...rest, sec: {} } };
+  });
+}
+
 async function startClips(userId: string, isLoggedIn: Ref<boolean>) {
+  let active = true;
+
+  clips.value = { index: new Map(), clips: [] };
+
   async function sync() {
-    if (!isLoggedIn.value) {
+    if (!isLoggedIn.value || !active) {
       return;
     }
 
     const state = await all(userId);
+
+    if (!isLoggedIn.value || !active) {
+      return;
+    }
 
     clips.value = {
       index: state.reduce((acc, curr) => {
@@ -186,17 +202,41 @@ async function startClips(userId: string, isLoggedIn: Ref<boolean>) {
     };
   }
 
-  db().map(clipQuery(userId), sync);
+  const { results, unsubscribe } = await db().map(clipQuery(userId), (event) => {
+    if (event.action === "initial" || !active || !isLoggedIn.value) return;
+
+    void sync();
+  });
+
+  if (!isLoggedIn.value || !active) {
+    unsubscribe?.();
+
+    return () => {
+      active = false;
+    };
+  }
+
+  const state = toListClips(results);
+
+  clips.value = {
+    index: state.reduce((acc, curr) => {
+      acc.set(curr.id, curr);
+
+      return acc;
+    }, new Map<string, NodeObject<TListClip>>()),
+    clips: state,
+  };
+
+  return () => {
+    active = false;
+    unsubscribe?.();
+  };
 }
 
 async function all(userId: string): Promise<NodeObject<TListClip>[]> {
   const { results } = await db().map(clipQuery(userId));
 
-  return results.map((it) => {
-    const { sec: _, ...rest } = it.value;
-
-    return { ...it, value: { ...rest, sec: {} } };
-  });
+  return toListClips(results);
 }
 
 async function createFromClip(input: CreateClipInput): Promise<NodeObject<Clip>> {
@@ -231,7 +271,35 @@ async function createFromClip(input: CreateClipInput): Promise<NodeObject<Clip>>
   return await find(clipId);
 }
 
-async function update(id: string, clip: Clip): Promise<NodeObject<Clip>> {
+async function loadOwnedClip(id: string, action: "update" | "delete"): Promise<NodeObject> {
+  const userId = user.id;
+
+  if (!userId) {
+    throw new Error("user not logged in");
+  }
+
+  const { result } = await db().get(id);
+
+  if (!result) {
+    throw new Error("clip not found");
+  }
+
+  if (!result.value || result.value.type !== "clip") {
+    throw new Error("node is not a clip");
+  }
+
+  if (result.value.owner !== userId) {
+    throw new Error(`not allowed to ${action} this clip`);
+  }
+
+  return result;
+}
+
+async function writeUpdate(
+  id: string,
+  existing: NodeObject,
+  clip: Clip,
+): Promise<NodeObject<Clip>> {
   if (!clip.sec || typeof clip.sec.url !== "string" || typeof clip.sec.selection !== "string") {
     throw new Error("url and selection not found in sec");
   }
@@ -244,6 +312,11 @@ async function update(id: string, clip: Clip): Promise<NodeObject<Clip>> {
   await db().put(
     await wrapClip({
       ...clip,
+      name: typeof clip.name === "string" ? clip.name : existing.value.name,
+      owner: existing.value.owner,
+      created_at: existing.value.created_at,
+      type: "clip",
+      version: existing.value.version ?? CURRENT_VERSION,
       ...metadata,
       sec: { ...metadata, url: clip.sec.url, selection: clip.sec.selection },
       updated_at: Date.now(),
@@ -254,10 +327,17 @@ async function update(id: string, clip: Clip): Promise<NodeObject<Clip>> {
   return await find(id);
 }
 
-async function rename(id: string, name: string): Promise<NodeObject<Clip>> {
-  const clip = await find(id);
+async function update(id: string, clip: Clip): Promise<NodeObject<Clip>> {
+  const existing = await loadOwnedClip(id, "update");
 
-  return await update(id, {
+  return await writeUpdate(id, existing, clip);
+}
+
+async function rename(id: string, name: string): Promise<NodeObject<Clip>> {
+  const existing = await loadOwnedClip(id, "update");
+  const clip = await unwrapClip(existing);
+
+  return await writeUpdate(id, existing, {
     ...clip.value,
     name,
   });
@@ -274,6 +354,8 @@ async function find(id: string): Promise<NodeObject<Clip>> {
 }
 
 async function delete_(id: string): Promise<void> {
+  await loadOwnedClip(id, "delete");
+
   return await db().remove(id);
 }
 

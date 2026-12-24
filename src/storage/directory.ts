@@ -33,23 +33,45 @@ async function all(userId: string) {
 }
 
 export async function startDirectory(userId: string, isLoggedIn: Ref<boolean>) {
+  let active = true;
+
+  directories.value = [];
+
+  if (!isLoggedIn.value) {
+    return;
+  }
+
   async function sync() {
-    if (!isLoggedIn.value) {
+    if (!isLoggedIn.value || !active) {
       return;
     }
 
     const state = await all(userId);
 
+    if (!isLoggedIn.value || !active) {
+      return;
+    }
+
     directories.value = state;
   }
 
-  await sync();
-
-  db().map(makeQuery(userId), ({ action }) => {
-    if (action !== "initial") {
-      sync();
+  const { results, unsubscribe } = await db().map(makeQuery(userId), ({ action }) => {
+    if (action !== "initial" && active && isLoggedIn.value) {
+      void sync();
     }
   });
+
+  if (!isLoggedIn.value || !active) {
+    unsubscribe?.();
+    return;
+  }
+
+  directories.value = results;
+
+  return () => {
+    active = false;
+    unsubscribe?.();
+  };
 }
 
 export async function createDirectory(name: string): Promise<NodeObject<Directory>> {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import * as clipAPI from "@/storage/clips";
 import { closeNote } from "@/storage/tabGroups";
+import { errorMessage, isNotFoundError } from "@/utils/errors";
 import { NodeObject } from "genosdb";
 import { computed } from "vue";
 import { showToast } from "./toasts.vue";
@@ -22,15 +23,29 @@ function handleToggle(event: ToggleEvent) {
 const clipName = computed(() => props.clip?.value.name);
 
 async function handleDelete() {
-  if (!props.clip) return;
+  const target = props.clip;
+
+  if (!target) return;
+
+  const name = clipName.value;
 
   try {
-    await closeNote(props.clip.id);
-    await clipAPI.delete_(props.clip.id);
+    await closeNote(target.id);
+
+    try {
+      await clipAPI.delete_(target.id);
+    } catch (error) {
+      if (!isNotFoundError(error, "clip")) throw error;
+    }
 
     showToast({
-      message: `Clip ${clipName.value} deleted`,
+      message: `Clip ${name} deleted`,
       type: "success",
+    });
+  } catch (error) {
+    showToast({
+      message: errorMessage(error, "Could not delete clip"),
+      type: "error",
     });
   } finally {
     const el = document.querySelector<HTMLElement>("#delete-clip-confirmation");

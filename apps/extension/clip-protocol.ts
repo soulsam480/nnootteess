@@ -5,14 +5,24 @@ export const APP_MESSAGE_SOURCE = "notesx2-app";
 
 export const CLIP_RESULT_TIMEOUT_MS = 400;
 
-export const APP_TAB_PATTERNS = [
-  "https://notes.sambitsahoo.com/*",
+export const PRODUCTION_APP_TAB_PATTERNS = ["https://notes.sambitsahoo.com/*"] as const;
+
+export const DEVELOPMENT_APP_TAB_PATTERNS = [
+  ...PRODUCTION_APP_TAB_PATTERNS,
   "https://notesx2.test/*",
   "http://127.0.0.1:5173/*",
   "http://localhost:5173/*",
   "http://127.0.0.1:5174/*",
   "http://localhost:5174/*",
 ] as const;
+
+export function appTabPatterns(isDev: boolean): string[] {
+  return [...(isDev ? DEVELOPMENT_APP_TAB_PATTERNS : PRODUCTION_APP_TAB_PATTERNS)];
+}
+
+export const APP_TAB_PATTERNS: readonly string[] = import.meta.env?.DEV
+  ? DEVELOPMENT_APP_TAB_PATTERNS
+  : PRODUCTION_APP_TAB_PATTERNS;
 
 export interface ClipPayload {
   title: string;

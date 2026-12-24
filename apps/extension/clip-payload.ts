@@ -1,4 +1,5 @@
 import type { ClipPayload } from "./clip-protocol";
+import { stripMarkdownImages } from "./markdown-images";
 
 export const EXTRACTOR_FILE = "extractor.js";
 export const EXTRACTION_RESULT_KEY = "__notesx2_clip_extraction__";
@@ -30,7 +31,7 @@ function selectionValue(value: unknown): string {
 }
 
 function contentValue(value: unknown): string {
-  return typeof value === "string" ? value.slice(0, CLIP_LIMITS.content) : "";
+  return typeof value === "string" ? stripMarkdownImages(value.slice(0, CLIP_LIMITS.content)) : "";
 }
 
 function normalizeWordCount(value: unknown): number {

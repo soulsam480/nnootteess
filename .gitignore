@@ -14,6 +14,14 @@ release
 dist-ssr
 *.local
 
+# Local secrets and local databases
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.db
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

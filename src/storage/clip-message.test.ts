@@ -49,6 +49,19 @@ test("parseClipMessage rejects a missing or empty requestId", () => {
   expect(parseClipMessage({ ...valid, requestId: 42 })).toBeNull();
 });
 
+test("parseClipMessage caps requestId length while allowing normal ids", () => {
+  expect(parseClipMessage({ ...valid, requestId: "a".repeat(10_000) })).toBeNull();
+  expect(parseClipMessage({ ...valid, requestId: "a".repeat(129) })).toBeNull();
+
+  const maxLengthId = "a".repeat(128);
+
+  expect(parseClipMessage({ ...valid, requestId: maxLengthId })).toEqual({
+    requestId: maxLengthId,
+    clip: valid.clip,
+  });
+  expect(parseClipMessage({ ...valid, requestId: "req-1" })?.requestId).toBe("req-1");
+});
+
 const richClip = {
   title: "Clip title",
   url: "https://example.com/page",

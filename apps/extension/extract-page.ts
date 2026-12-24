@@ -22,7 +22,11 @@ export function extractPageClip({
   selection,
 }: PageExtractionInput): ClipPayload {
   try {
-    const result = new DefuddleFull(doc, { url, useAsync: false }).parse();
+    const result = new DefuddleFull(doc, {
+      url,
+      useAsync: false,
+      removeImages: true,
+    }).parse();
     const content =
       typeof createMarkdownContent === "function" && typeof result.content === "string"
         ? createMarkdownContent(result.content, url)

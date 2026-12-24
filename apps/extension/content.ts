@@ -6,6 +6,7 @@ const RESULT_KIND = "notesx2-clip-result";
 const EXTENSION_SOURCE = "notesx2-extension";
 const APP_SOURCE = "notesx2-app";
 const RESULT_TIMEOUT_MS = 400;
+const MAX_REQUEST_ID_LENGTH = 128;
 
 const OPTIONAL_STRING_FIELDS = [
   "content",
@@ -28,7 +29,14 @@ function readClipRequest(message: unknown): ClipRequest | null {
   if (!message || typeof message !== "object") return null;
 
   const candidate = message as { kind?: unknown; requestId?: unknown; clip?: unknown };
-  if (candidate.kind !== REQUEST_KIND || typeof candidate.requestId !== "string") return null;
+  if (
+    candidate.kind !== REQUEST_KIND ||
+    typeof candidate.requestId !== "string" ||
+    candidate.requestId.trim().length === 0 ||
+    candidate.requestId.length > MAX_REQUEST_ID_LENGTH
+  ) {
+    return null;
+  }
   if (!candidate.clip || typeof candidate.clip !== "object") return null;
 
   const clip = candidate.clip as Record<string, unknown>;

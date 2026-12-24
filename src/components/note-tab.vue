@@ -9,6 +9,8 @@ import { closeNote, lastFocusedTab } from "@/storage/tabGroups";
 import { extractHeadings } from "@/utils/outline";
 import OutlinePopover from "./outline-popover.vue";
 import { closeOutline, outlineState, toggleOutline } from "./outline-state";
+import { showToast } from "./toasts.vue";
+import { errorMessage } from "@/utils/errors";
 
 const TextEditor = defineAsyncComponent(async () => await import("@/components/text-editor.vue"));
 
@@ -30,19 +32,26 @@ async function save() {
 
   if (!inner || error.value) return;
 
-  const saved = await notesAPI.update(inner.id, {
-    ...inner.value,
-    content: cont,
-    sec: {
+  try {
+    const saved = await notesAPI.update(inner.id, {
+      ...inner.value,
       content: cont,
-    },
-  });
+      sec: {
+        content: cont,
+      },
+    });
 
-  lastSavedContent = cont;
+    lastSavedContent = cont;
 
-  if (unref(content) === cont && typeof saved.value?.content === "string") {
-    content.value = saved.value.content;
-    lastSavedContent = saved.value.content;
+    if (unref(content) === cont && typeof saved.value?.content === "string") {
+      content.value = saved.value.content;
+      lastSavedContent = saved.value.content;
+    }
+  } catch (saveError) {
+    showToast({
+      message: errorMessage(saveError, "Could not save note"),
+      type: "error",
+    });
   }
 }
 
@@ -62,7 +71,7 @@ watchDebounced(
   (newVal, oldVal) => {
     if (newVal === oldVal) return;
 
-    save();
+    void save();
   },
   { debounce: 1000 },
 );

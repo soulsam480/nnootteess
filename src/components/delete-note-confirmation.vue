@@ -3,6 +3,7 @@ import { noteToBeDeleted } from "@/storage/notes";
 import { closeNote } from "@/storage/tabGroups";
 import { computed } from "vue";
 import * as noteAPI from "@/storage/notes";
+import { errorMessage, isNotFoundError } from "@/utils/errors";
 import { showToast } from "./toasts.vue";
 
 function handleToggle(event: ToggleEvent) {
@@ -14,15 +15,29 @@ function handleToggle(event: ToggleEvent) {
 const noteName = computed(() => noteToBeDeleted.value?.value.name);
 
 async function handleDelete() {
-  if (!noteToBeDeleted.value) return;
+  const target = noteToBeDeleted.value;
+
+  if (!target) return;
+
+  const name = noteName.value;
 
   try {
-    await closeNote(noteToBeDeleted.value.id);
-    await noteAPI.delete(noteToBeDeleted.value.id);
+    await closeNote(target.id);
+
+    try {
+      await noteAPI.delete(target.id);
+    } catch (error) {
+      if (!isNotFoundError(error, "note")) throw error;
+    }
 
     showToast({
-      message: `Note ${noteName.value} deleted`,
+      message: `Note ${name} deleted`,
       type: "success",
+    });
+  } catch (error) {
+    showToast({
+      message: errorMessage(error, "Could not delete note"),
+      type: "error",
     });
   } finally {
     const el = document.querySelector<HTMLElement>("#delete-note-confirmation");

@@ -62,28 +62,46 @@ function setValues(node: NodeObject) {
   state.version = node.value.version ?? CURRENT_VERSION;
 }
 
+function resetState() {
+  state.id = undefined;
+  state.theme = null;
+  state.owner = "";
+  state.type = "state";
+  state.version = CURRENT_VERSION;
+}
+
 async function startState(userId: string, isLoggedIn: Ref<boolean>) {
+  resetState();
+
+  if (!isLoggedIn.value) {
+    return;
+  }
+
   const result = await sync(userId);
 
-  if (!result?.value) {
+  if (!isLoggedIn.value || !result?.value) {
     return;
   }
 
   setValues(result);
 
+  let active = true;
   const { unsubscribe } = await db().map(makeQuery(userId), (event) => {
-    if (!isLoggedIn.value || event.action === "initial") {
+    if (!active || !isLoggedIn.value || event.action === "initial") {
       return;
     }
 
-    sync(userId).then((result) => {
-      if (result) {
-        setValues(result);
+    void sync(userId).then((next) => {
+      if (active && isLoggedIn.value && next) {
+        setValues(next);
       }
     });
   });
 
-  return unsubscribe;
+  return () => {
+    active = false;
+    unsubscribe?.();
+  };
 }
 
 async function updateState({ id, ...state }: State): Promise<void> {

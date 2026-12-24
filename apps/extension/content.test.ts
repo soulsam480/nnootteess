@@ -171,6 +171,27 @@ test("content script timeout matches the shared protocol timeout", async () => {
   expect(timeout).toBe(String(CLIP_RESULT_TIMEOUT_MS));
 });
 
+test("ignores clip requests with overlong or empty request ids", () => {
+  const longId = "a".repeat(10_000);
+  const long = sendRequest(longId);
+  const empty = sendRequest("   ");
+
+  expect(long.result).toBeUndefined();
+  expect(empty.result).toBeUndefined();
+  expect(fakeWindow.posted).toEqual([]);
+  expect(long.responses).toEqual([]);
+  expect(empty.responses).toEqual([]);
+
+  const maxLengthId = "a".repeat(128);
+  const accepted = sendRequest(maxLengthId);
+
+  expect(accepted.result).toBe(true);
+  expect(fakeWindow.posted).toHaveLength(1);
+  expect(fakeWindow.posted[0].data).toMatchObject({ requestId: maxLengthId });
+  fakeWindow.dispatch(resultMessage(maxLengthId, true));
+  expect(accepted.responses).toEqual([{ handled: true }]);
+});
+
 test("forwards extraction fields and drops malformed optional fields", () => {
   const rich = {
     ...clip,
