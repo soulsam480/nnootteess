@@ -31,7 +31,7 @@ export function toggleCommandBar() {
 import { onKeyStroke } from "@vueuse/core";
 import { computed, nextTick, toRefs, useTemplateRef } from "vue";
 import { Commandable } from "./types";
-import { createKeybindingsHandler } from "tinykeys";
+import { createKeybindingsHandler, defaultKeybindingsHandlerIgnore } from "tinykeys";
 import { default as Keyboard } from "../kbd.vue";
 
 const { activeIndex, search } = toRefs(commandState);
@@ -175,7 +175,11 @@ const handlers = computed<Record<string, () => Promise<void>>>(() => {
 });
 
 onKeyStroke((event) => {
-  const handler = createKeybindingsHandler(handlers.value);
+  // Alt-based app commands should also fire while the editor or a field has
+  // focus; Mod+F stays ignored so the editor's own search keeps working.
+  const handler = createKeybindingsHandler(handlers.value, {
+    ignore: (keyEvent) => !keyEvent.altKey && defaultKeybindingsHandlerIgnore(keyEvent),
+  });
 
   handler(event);
 });

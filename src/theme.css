@@ -663,14 +663,6 @@ body {
         }
       }
 
-      .atomic-cm-editor {
-        overflow: hidden;
-      }
-
-      .atomic-cm-editor .cm-content {
-        padding: var(--mdst-space-2);
-      }
-
       .mdst-input,
       .mdst-dropdown {
         padding: var(--mdst-space-xs) var(--mdst-space-sm);
@@ -740,12 +732,19 @@ body {
         word-break: break-word;
       }
 
-      .code-editor-wrapper,
-      .atomic-cm-editor {
+      .code-editor-wrapper {
         height: calc(100vh - calc(var(--mdst-space-8) + var(--mdst-space-6) + 36px + 38px));
         overflow-y: scroll;
         border: var(--mdst-border-width) solid var(--mdst-color-border);
         border-radius: var(--mdst-radius);
+      }
+
+      .atomic-cm-editor {
+        height: calc(100vh - calc(var(--mdst-space-8) + var(--mdst-space-6) + 36px + 38px));
+        overflow: hidden;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
       }
 
       &[data-note-type="code"] .editor-header {
