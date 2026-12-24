@@ -293,6 +293,13 @@ test("startNotes returns cleanup that unsubscribes and ignores stale sync result
   }
 
   expect(typeof stop).toBe("function");
+  expect(listQueries).toBe(0);
+
+  mapCallback?.({ action: "updated" });
+  for (let index = 0; index < 4; index++) {
+    await Promise.resolve();
+  }
+
   expect(listQueries).toBe(1);
 
   stop?.();

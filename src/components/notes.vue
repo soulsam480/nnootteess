@@ -24,6 +24,8 @@ import CarbonTrashCan from "~icons/carbon/trash-can";
 import CarbonSplitScreen from "~icons/carbon/split-screen";
 import CarbonListTree from "~icons/carbon/list-tree";
 import { toggleOutline } from "./outline-state";
+import { showToast } from "./toasts.vue";
+import { errorMessage } from "@/utils/errors";
 
 const NOTE_COMMANDS = markRaw<CommandConfig[]>([
   {
@@ -88,8 +90,7 @@ const NOTE_COMMANDS = markRaw<CommandConfig[]>([
             return;
           }
 
-          document.querySelector<HTMLElement>("#delete-note-confirmation")
-            ?.showPopover();
+          document.querySelector<HTMLElement>("#delete-note-confirmation")?.showPopover();
 
           noteAPI.noteToBeDeleted.value = note;
         },
@@ -130,9 +131,7 @@ useEventListener(document, "pointerdown", longPressClickGuard.disarm, { capture:
 useEventListener(document, "keydown", longPressClickGuard.disarm, { capture: true });
 
 function noteIdFromEvent(event: MouseEvent) {
-  const parent = (event.currentTarget as HTMLButtonElement).closest<
-    HTMLDivElement
-  >("[popover]");
+  const parent = (event.currentTarget as HTMLButtonElement).closest<HTMLDivElement>("[popover]");
 
   const noteId = parent?.getAttribute("data-note");
 
@@ -162,18 +161,22 @@ function closePopover() {
 }
 
 async function pinNote(noteId: string) {
-  const note = await noteAPI.find(noteId);
+  try {
+    const note = await noteAPI.find(noteId);
 
-  if (!note) {
-    return;
+    if (!note) {
+      return;
+    }
+
+    const { value } = note;
+
+    await noteAPI.update(note.id, { ...value, pinned: !Boolean(value.pinned) } as noteAPI.Note);
+  } catch (error) {
+    showToast({
+      message: errorMessage(error, "Could not update note"),
+      type: "error",
+    });
   }
-
-  const { value } = note;
-
-  await noteAPI.update(
-    note.id,
-    { ...value, pinned: !Boolean(value.pinned) } as noteAPI.Note,
-  );
 }
 
 async function deleteNote(event: MouseEvent) {
@@ -261,10 +264,7 @@ watch(
 
 // ------------- note actions handlers -----------------
 
-function handleOpenActions(
-  event: MouseEvent,
-  note: NodeObject<noteAPI.TListNote>,
-) {
+function handleOpenActions(event: MouseEvent, note: NodeObject<noteAPI.TListNote>) {
   event.preventDefault();
   event.stopPropagation();
 
@@ -276,17 +276,11 @@ function handleOpenActions(
 onLongPress(
   notesList,
   (event) => {
-    if (
-      !(event.target instanceof HTMLElement &&
-        event.target.matches("li.link *"))
-    ) {
+    if (!(event.target instanceof HTMLElement && event.target.matches("li.link *"))) {
       return;
     }
 
-    const noteId = event.target.closest<HTMLElement>("li.link")?.id.replace(
-      "note-",
-      "",
-    );
+    const noteId = event.target.closest<HTMLElement>("li.link")?.id.replace("note-", "");
 
     if (noteId) {
       longPressClickGuard.arm();
@@ -332,12 +326,11 @@ const notesToShow = computed(() => {
       <span
         class="link__icon"
         :style="{
-          color: LANG_TO_COLOR[(note.value as noteAPI.CodeNote).language] ??
-            LANG_TO_COLOR.md,
+          color: LANG_TO_COLOR[(note.value as noteAPI.CodeNote).language] ?? LANG_TO_COLOR.md,
         }"
       >
-        <CarbonDocument v-if='note.value.type === "note"' />
-        <CarbonCode v-else-if='note.value.type === "code"' />
+        <CarbonDocument v-if="note.value.type === 'note'" />
+        <CarbonCode v-else-if="note.value.type === 'code'" />
       </span>
       <span class="mdst-truncate">
         {{ note.value.name }}

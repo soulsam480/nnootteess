@@ -27,7 +27,7 @@ export function mermaidAnchorFromEvent(target: EventTarget | null): Element | nu
 export function openMermaidAnchor(anchor: Element): boolean {
   if (!anchor.closest(MERMAID_DIAGRAM_SELECTOR)) return false;
 
-  const href = anchor.getAttribute("href") ?? anchor.getAttribute("xlink:href");
+  const href = anchor.getAttribute("href") || anchor.getAttribute("xlink:href");
   const safe = safeMermaidExternalUrl(href);
 
   if (!safe) return false;

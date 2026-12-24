@@ -62,7 +62,21 @@ function setValues(node: NodeObject) {
   state.version = node.value.version ?? CURRENT_VERSION;
 }
 
+function resetState() {
+  state.id = undefined;
+  state.theme = null;
+  state.owner = "";
+  state.type = "state";
+  state.version = CURRENT_VERSION;
+}
+
 async function startState(userId: string, isLoggedIn: Ref<boolean>) {
+  resetState();
+
+  if (!isLoggedIn.value) {
+    return;
+  }
+
   const result = await sync(userId);
 
   if (!isLoggedIn.value || !result?.value) {

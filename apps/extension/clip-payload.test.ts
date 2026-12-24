@@ -98,6 +98,20 @@ test("strips markdown image embeds while keeping alt text and surrounding conten
   expect(payload?.content).toContain("Body text.");
 });
 
+test("handles adversarial content within the clip limit quickly", () => {
+  const adversarial = "![".repeat(500_000) + "]".repeat(500_000);
+  const started = performance.now();
+  const payload = buildExtractedClipPayload(
+    { ...fallback, content: adversarial, wordCount: 10 },
+    fallback,
+  );
+  const elapsed = performance.now() - started;
+
+  expect(payload).not.toBeNull();
+  expect(payload?.content?.length ?? Infinity).toBeLessThanOrEqual(CLIP_LIMITS.content);
+  expect(elapsed).toBeLessThan(500);
+});
+
 test("truncates oversized fields", () => {
   const longTitle = "a".repeat(CLIP_LIMITS.title + 100);
   const longContent = "b".repeat(CLIP_LIMITS.content + 100);

@@ -24,11 +24,23 @@ function stripContentScriptWar(): Plugin {
 
       if (!resources || contentScriptFiles.size === 0) return;
 
-      const remaining = resources.filter(
-        (entry) => !(entry.resources ?? []).every((resource) => contentScriptFiles.has(resource)),
-      );
+      const remaining = resources
+        .map((entry) => ({
+          ...entry,
+          resources: (entry.resources ?? []).filter(
+            (resource) => !contentScriptFiles.has(resource),
+          ),
+        }))
+        .filter((entry) => (entry.resources?.length ?? 0) > 0);
 
-      if (remaining.length === resources.length) return;
+      if (
+        remaining.length === resources.length &&
+        remaining.every(
+          (entry, index) => entry.resources?.length === resources[index]?.resources?.length,
+        )
+      ) {
+        return;
+      }
 
       if (remaining.length === 0) {
         delete manifest.web_accessible_resources;

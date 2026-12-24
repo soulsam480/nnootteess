@@ -1,4 +1,5 @@
 import type { ClipPayload } from "./clip-protocol";
+import { stripMarkdownImages } from "./markdown-images";
 
 export const EXTRACTOR_FILE = "extractor.js";
 export const EXTRACTION_RESULT_KEY = "__notesx2_clip_extraction__";
@@ -29,17 +30,8 @@ function selectionValue(value: unknown): string {
   return typeof value === "string" ? value.slice(0, CLIP_LIMITS.selection) : "";
 }
 
-const MARKDOWN_IMAGE_PATTERN = /!\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g;
-const MARKDOWN_REFERENCE_IMAGE_PATTERN = /!\[([^\]\n]*)\]\[[^\]\n]*\]/g;
-
-function stripMarkdownImages(content: string): string {
-  return content
-    .replace(MARKDOWN_IMAGE_PATTERN, "$1")
-    .replace(MARKDOWN_REFERENCE_IMAGE_PATTERN, "$1");
-}
-
 function contentValue(value: unknown): string {
-  return typeof value === "string" ? stripMarkdownImages(value).slice(0, CLIP_LIMITS.content) : "";
+  return typeof value === "string" ? stripMarkdownImages(value.slice(0, CLIP_LIMITS.content)) : "";
 }
 
 function normalizeWordCount(value: unknown): number {

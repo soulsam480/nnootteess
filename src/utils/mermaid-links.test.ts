@@ -85,6 +85,17 @@ test("finds anchors only inside mermaid diagrams and opens safe urls", () => {
   });
 });
 
+test("falls back to xlink:href when href is empty", () => {
+  const { document } = parseHTML(
+    '<div class="cm-atomic-mermaid-diagram"><a id="empty" href="" xlink:href="mailto:jane@example.com">Mail</a></div>',
+  );
+
+  withFakeWindow((opened) => {
+    expect(openMermaidAnchor(document.querySelector("#empty")!)).toBe(true);
+    expect(opened).toEqual([["mailto:jane@example.com", "_blank", "noopener,noreferrer"]]);
+  });
+});
+
 test("installed handler intercepts click, auxclick and keyboard on mermaid anchors", () => {
   const { document } = parseHTML(diagramHtml);
   const listeners = new Map<string, Set<(event: Record<string, unknown>) => void>>();

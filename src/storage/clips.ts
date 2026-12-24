@@ -168,6 +168,14 @@ function clipName(title: string, url: URL, rawUrl: string): string {
   return url.host || rawUrl;
 }
 
+function toListClips(results: NodeObject[]): NodeObject<TListClip>[] {
+  return results.map((it) => {
+    const { sec: _, ...rest } = it.value;
+
+    return { ...it, value: { ...rest, sec: {} } };
+  });
+}
+
 async function startClips(userId: string, isLoggedIn: Ref<boolean>) {
   let active = true;
 
@@ -194,13 +202,30 @@ async function startClips(userId: string, isLoggedIn: Ref<boolean>) {
     };
   }
 
-  const { unsubscribe } = await db().map(clipQuery(userId), (event) => {
+  const { results, unsubscribe } = await db().map(clipQuery(userId), (event) => {
     if (event.action === "initial" || !active || !isLoggedIn.value) return;
 
     void sync();
   });
 
-  void sync();
+  if (!isLoggedIn.value || !active) {
+    unsubscribe?.();
+
+    return () => {
+      active = false;
+    };
+  }
+
+  const state = toListClips(results);
+
+  clips.value = {
+    index: state.reduce((acc, curr) => {
+      acc.set(curr.id, curr);
+
+      return acc;
+    }, new Map<string, NodeObject<TListClip>>()),
+    clips: state,
+  };
 
   return () => {
     active = false;
@@ -211,11 +236,7 @@ async function startClips(userId: string, isLoggedIn: Ref<boolean>) {
 async function all(userId: string): Promise<NodeObject<TListClip>[]> {
   const { results } = await db().map(clipQuery(userId));
 
-  return results.map((it) => {
-    const { sec: _, ...rest } = it.value;
-
-    return { ...it, value: { ...rest, sec: {} } };
-  });
+  return toListClips(results);
 }
 
 async function createFromClip(input: CreateClipInput): Promise<NodeObject<Clip>> {

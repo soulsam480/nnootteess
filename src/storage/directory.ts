@@ -37,6 +37,10 @@ export async function startDirectory(userId: string, isLoggedIn: Ref<boolean>) {
 
   directories.value = [];
 
+  if (!isLoggedIn.value) {
+    return;
+  }
+
   async function sync() {
     if (!isLoggedIn.value || !active) {
       return;
@@ -51,13 +55,18 @@ export async function startDirectory(userId: string, isLoggedIn: Ref<boolean>) {
     directories.value = state;
   }
 
-  await sync();
-
-  const { unsubscribe } = await db().map(makeQuery(userId), ({ action }) => {
-    if (action !== "initial" && active) {
+  const { results, unsubscribe } = await db().map(makeQuery(userId), ({ action }) => {
+    if (action !== "initial" && active && isLoggedIn.value) {
       void sync();
     }
   });
+
+  if (!isLoggedIn.value || !active) {
+    unsubscribe?.();
+    return;
+  }
+
+  directories.value = results;
 
   return () => {
     active = false;

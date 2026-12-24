@@ -202,6 +202,15 @@ async function wrapNote(note: Note): Promise<NodeObject["value"]> {
   };
 }
 
+function toListNotes(results: NodeObject[]): NodeObject<TListNote>[] {
+  // NOTE: avoid loading massive data into memory for all notes
+  return results.map((it) => {
+    const { sec: _, ...rest } = it.value;
+
+    return { ...it, value: { ...rest, sec: {} } };
+  });
+}
+
 async function startNotes(userId: string, isLoggedIn: Ref<boolean>) {
   let active = true;
 
@@ -228,13 +237,30 @@ async function startNotes(userId: string, isLoggedIn: Ref<boolean>) {
     };
   }
 
-  const { unsubscribe } = await db().map(noteQuery(userId), (event) => {
+  const { results, unsubscribe } = await db().map(noteQuery(userId), (event) => {
     if (event.action === "initial" || !active || !isLoggedIn.value) return;
 
     void sync();
   });
 
-  void sync();
+  if (!isLoggedIn.value || !active) {
+    unsubscribe?.();
+
+    return () => {
+      active = false;
+    };
+  }
+
+  const state = toListNotes(results);
+
+  notes.value = {
+    index: state.reduce((acc, curr) => {
+      acc.set(curr.id, curr);
+
+      return acc;
+    }, new Map<string, NodeObject<TListNote>>()),
+    notes: state,
+  };
 
   return () => {
     active = false;
@@ -337,12 +363,7 @@ async function all(
 ): Promise<NodeObject<Omit<Note, "content"> & { content?: string }>[]> {
   const { results } = await db().map(noteQuery(userId));
 
-  return results.map((it) => {
-    // NOTE: avoid loading massive data into memory for all notes
-    const { sec: _, ...rest } = it.value;
-
-    return { ...it, value: { ...rest, sec: {} } };
-  });
+  return toListNotes(results) as NodeObject<Omit<Note, "content"> & { content?: string }>[];
 }
 
 async function createCode(name: string, language: Language): Promise<NodeObject<Note>> {

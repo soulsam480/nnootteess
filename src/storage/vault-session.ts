@@ -64,6 +64,7 @@ const TTL_TO_MS: Record<Ttl, number> = {
 
 export const PASS_KEY = "__pass__";
 const DEFAULT_TTL: Ttl = "15m";
+const MAX_PERSISTED_MNEMONIC_LENGTH = 1024;
 
 function normalizeTtl(value: unknown): Ttl {
   return typeof value === "string" && Object.hasOwn(TTL_TO_MS, value)
@@ -76,7 +77,13 @@ function parsePersistedMnemonic(value: unknown, now: number): PersistedMemonic |
 
   const { mnemonic, at, ttl } = value as Record<string, unknown>;
 
-  if (typeof mnemonic !== "string" || mnemonic.trim().length === 0) return null;
+  if (
+    typeof mnemonic !== "string" ||
+    mnemonic.trim().length === 0 ||
+    mnemonic.length > MAX_PERSISTED_MNEMONIC_LENGTH
+  ) {
+    return null;
+  }
   if (typeof at !== "number" || !Number.isFinite(at) || at <= 0 || at > now) return null;
   if (typeof ttl !== "string" || !Object.hasOwn(TTL_TO_MS, ttl)) return null;
 
@@ -346,7 +353,17 @@ export function createVaultSession<Db, Sm extends VaultSecurityManager>(
       return;
     }
 
-    await loginWithTiming(storage, record.mnemonic, record.ttl, record.at);
+    try {
+      await loginWithTiming(storage, record.mnemonic, record.ttl, record.at);
+    } catch (error) {
+      clearPassExpiryTimer();
+
+      try {
+        await storage.remove(PASS_KEY);
+      } catch {}
+
+      console.warn("[auth] could not recover persisted vault session", error);
+    }
   }
 
   return {

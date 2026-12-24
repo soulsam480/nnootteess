@@ -140,6 +140,8 @@ mock.module("vue", () => ({
 
 const { clipQuery } = await import("@/storage/clip-query");
 const clipsAPI = await import("@/storage/clips");
+const stateAPI = await import("@/storage/state");
+const directoryAPI = await import("@/storage/directory");
 
 function makeNode(id: string, value: Record<string, unknown>, physical: number): StoredNode {
   return {
@@ -548,6 +550,10 @@ describe("all and startClips", () => {
     await settle();
 
     expect(typeof stop).toBe("function");
+    expect(listQueries).toBe(0);
+
+    mapCallback?.({ action: "updated" });
+    await settle();
     expect(listQueries).toBe(1);
 
     stop?.();
@@ -830,6 +836,155 @@ describe("ownership", () => {
     expect(stored.created_at).toBe(created.value.created_at);
     expect(stored.type).toBe("clip");
     expect(stored.version).toBe(created.value.version);
+  });
+});
+
+describe("vault listener guards", () => {
+  test("startDirectory returns early while logged out without registering a listener", async () => {
+    const queriesBefore = queries.length;
+    const cleanup = await directoryAPI.startDirectory(address, vue.ref(false));
+
+    expect(cleanup).toBeUndefined();
+    expect(queries).toHaveLength(queriesBefore);
+  });
+
+  test("startDirectory unsubscribes when the session ends during the initial map", async () => {
+    let resolveMap:
+      | ((value: { results: StoredNode[]; unsubscribe: () => void }) => void)
+      | undefined;
+    let mapCallback: ((event: unknown) => void) | undefined;
+    let unsubscribed = false;
+    const originalMap = fakeDb.map;
+
+    fakeDb.map = async (query, callback) => {
+      queries.push(query);
+
+      if (!callback) return { results: [], unsubscribe: () => {} };
+
+      mapCallback = callback as (event: unknown) => void;
+
+      return await new Promise((resolve) => {
+        resolveMap = resolve;
+      });
+    };
+
+    try {
+      const loggedIn = vue.ref(true);
+      const pending = directoryAPI.startDirectory(address, loggedIn);
+
+      await settle();
+      loggedIn.value = false;
+      resolveMap?.({
+        results: [],
+        unsubscribe: () => {
+          unsubscribed = true;
+        },
+      });
+
+      const cleanup = await pending;
+
+      expect(cleanup).toBeUndefined();
+      expect(unsubscribed).toBe(true);
+
+      const queriesBefore = queries.length;
+
+      mapCallback?.({ action: "updated" });
+      await settle();
+      expect(queries).toHaveLength(queriesBefore);
+    } finally {
+      fakeDb.map = originalMap;
+    }
+  });
+
+  test("startState resets state and drops stale initial results", async () => {
+    stateAPI.state.id = "old-state";
+    stateAPI.state.theme = "dark";
+    stateAPI.state.owner = "0xold";
+
+    let resolveMap:
+      | ((value: { results: StoredNode[]; unsubscribe: () => void }) => void)
+      | undefined;
+    const originalMap = fakeDb.map;
+
+    fakeDb.map = async (query) => {
+      queries.push(query);
+
+      return await new Promise((resolve) => {
+        resolveMap = resolve;
+      });
+    };
+
+    try {
+      const loggedIn = vue.ref(true);
+      const pending = stateAPI.startState(address, loggedIn);
+
+      expect(stateAPI.state.id).toBeUndefined();
+      expect(stateAPI.state.theme).toBeNull();
+      expect(stateAPI.state.owner).toBe("");
+
+      loggedIn.value = false;
+      resolveMap?.({
+        results: [
+          makeNode("state-1", { type: "state", owner: address, theme: "light", version: 1 }, 1),
+        ],
+        unsubscribe: () => {},
+      });
+
+      const cleanup = await pending;
+
+      expect(cleanup).toBeUndefined();
+      expect(stateAPI.state.id).toBeUndefined();
+      expect(stateAPI.state.theme).toBeNull();
+    } finally {
+      fakeDb.map = originalMap;
+    }
+  });
+
+  test("startState returns cleanup that unsubscribes and ignores stale update events", async () => {
+    const stateNode = makeNode(
+      "state-1",
+      { type: "state", owner: address, theme: "light", version: 1 },
+      1,
+    );
+    let mapCallback: ((event: unknown) => void) | undefined;
+    let unsubscribed = false;
+    const originalMap = fakeDb.map;
+
+    fakeDb.map = async (query, callback) => {
+      queries.push(query);
+
+      if (callback) {
+        mapCallback = callback as (event: unknown) => void;
+
+        return {
+          results: [stateNode],
+          unsubscribe: () => {
+            unsubscribed = true;
+          },
+        };
+      }
+
+      return { results: [stateNode], unsubscribe: () => {} };
+    };
+
+    try {
+      const cleanup = await stateAPI.startState(address, vue.ref(true));
+
+      expect(stateAPI.state.id).toBe("state-1");
+      expect(stateAPI.state.theme).toBe("light");
+      expect(typeof cleanup).toBe("function");
+
+      cleanup?.();
+      expect(unsubscribed).toBe(true);
+
+      const queriesBefore = queries.length;
+
+      mapCallback?.({ action: "updated" });
+      await settle();
+      expect(queries).toHaveLength(queriesBefore);
+    } finally {
+      fakeDb.map = originalMap;
+    }
   });
 });
 

@@ -1,5 +1,6 @@
 import { indexedDb, ITabGroup } from "@/storage/indexeddb";
 import { lastFocusedNote } from "@/storage/notes";
+import { syncTabGroups } from "@/storage/tab-group-sync";
 import { user } from "@/storage/user";
 import { computed, ref, Ref, shallowRef, watch } from "vue";
 
@@ -52,35 +53,30 @@ async function all(userId: string) {
 }
 
 async function sync(userId = user.id, isCurrent: () => boolean = () => true) {
-  if (!userId || !isCurrent()) {
+  if (!userId) {
     return;
   }
 
-  const groups = await all(userId);
-
-  if (!isCurrent()) {
-    return;
-  }
-
-  try {
-    tabGroups.value = groups;
-  } catch {
-    window.setTimeout(() => {
-      if (isCurrent()) {
-        tabGroups.value = groups;
-      }
-    }, 1000);
-  }
+  await syncTabGroups({
+    isCurrent,
+    listGroups: () => all(userId),
+    setGroups: (groups) => {
+      tabGroups.value = groups;
+    },
+    schedule: (callback, delay) => window.setTimeout(callback, delay),
+  });
 }
 
 async function startTabGroups(userId: string, isLoggedIn: Ref<boolean>) {
-  tabGroups.value = [];
-
-  if (!isLoggedIn.value) {
-    return;
-  }
-
-  await sync(userId, () => isLoggedIn.value);
+  await syncTabGroups({
+    isCurrent: () => isLoggedIn.value,
+    listGroups: () => all(userId),
+    setGroups: (groups) => {
+      tabGroups.value = groups;
+    },
+    clear: true,
+    schedule: (callback, delay) => window.setTimeout(callback, delay),
+  });
 }
 
 async function openNote(noteId: string, split = false) {

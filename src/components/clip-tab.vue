@@ -7,6 +7,8 @@ import { watchDebounced } from "@vueuse/core";
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, unref, watch } from "vue";
 import CarbonCheckmark from "~icons/carbon/checkmark";
 import CarbonCopy from "~icons/carbon/copy";
+import { showToast } from "./toasts.vue";
+import { errorMessage } from "@/utils/errors";
 
 const TextEditor = defineAsyncComponent(async () => await import("@/components/text-editor.vue"));
 
@@ -58,6 +60,10 @@ async function saveTitle() {
   } catch (renameError) {
     title.value = clip.value?.value.name ?? savedTitle;
     console.error("[clip-tab] could not rename clip", renameError);
+    showToast({
+      message: errorMessage(renameError, "Could not rename clip"),
+      type: "error",
+    });
   }
 }
 
@@ -85,6 +91,10 @@ async function saveContent() {
     }
   } catch (saveError) {
     console.error("[clip-tab] could not save clip content", saveError);
+    showToast({
+      message: errorMessage(saveError, "Could not save clip content"),
+      type: "error",
+    });
   }
 }
 

@@ -17,6 +17,7 @@ dist-ssr
 # Local secrets and local databases
 .env
 .env.*
+!.env.example
 *.sqlite
 *.sqlite3
 *.db

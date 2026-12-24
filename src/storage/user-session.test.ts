@@ -225,6 +225,7 @@ test("recovery clears invalid or expired persisted records without logging in", 
     { mnemonic: "phrase", at: "yesterday", ttl: "15m" },
     { mnemonic: "phrase", at: T0 + 1, ttl: "15m" },
     { mnemonic: "   ", at: T0, ttl: "15m" },
+    { mnemonic: "a".repeat(1025), at: T0, ttl: "15m" },
     { mnemonic: "phrase", at: T0 - 16 * MINUTE, ttl: "15m" },
     "not an object",
   ];
@@ -358,6 +359,36 @@ test("an initial inactive security callback keeps the persisted pass for recover
 
   expect(ctx.user.state).toBe("inactive");
   expect(ctx.storage.values.get(PASS_KEY)).toBe(JSON.stringify(record));
+});
+
+test("recovery clears the persisted pass when the stored phrase cannot be recovered", async () => {
+  const ctx = setup();
+
+  await ctx.storage.set(PASS_KEY, { mnemonic: "broken phrase", at: T0, ttl: "15m" });
+  ctx.setLoginImplementation(async () => {
+    throw new Error("invalid mnemonic");
+  });
+
+  await expect(ctx.controller.tryRecoverAndLogin(ctx.storage)).resolves.toBeUndefined();
+
+  expect(ctx.storage.values.has(PASS_KEY)).toBe(false);
+  expect(ctx.user.state).toBe("inactive");
+  expect(ctx.smCalls).toEqual(["recover:broken phrase"]);
+
+  jest.advanceTimersByTime(HOUR);
+  await flush();
+  expect(ctx.smCalls).toEqual(["recover:broken phrase"]);
+});
+
+test("recovery accepts a mnemonic at the persisted length limit", async () => {
+  const ctx = setup();
+  const mnemonic = "a".repeat(1024);
+
+  await ctx.storage.set(PASS_KEY, { mnemonic, at: T0, ttl: "15m" });
+  await ctx.controller.tryRecoverAndLogin(ctx.storage);
+
+  expect(ctx.user.state).toBe("authenticated");
+  expect(ctx.smCalls).toEqual([`recover:${mnemonic}`]);
 });
 
 test("a failed login leaves no persisted pass and does not activate", async () => {
