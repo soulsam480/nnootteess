@@ -19,6 +19,8 @@ export interface ClipRequest {
   clip: ClipPayload;
 }
 
+export const CLIP_REQUEST_ID_MAX_LENGTH = 128;
+
 export const CLIP_LIMITS = {
   title: 2_000,
   selection: 1_000_000,
@@ -80,7 +82,11 @@ export function parseClipMessage(data: unknown): ClipRequest | null {
     return null;
   }
 
-  if (typeof message.requestId !== "string" || message.requestId.trim().length === 0) {
+  if (
+    typeof message.requestId !== "string" ||
+    message.requestId.trim().length === 0 ||
+    message.requestId.length > CLIP_REQUEST_ID_MAX_LENGTH
+  ) {
     return null;
   }
 

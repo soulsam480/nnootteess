@@ -51,28 +51,36 @@ async function all(userId: string) {
   return data;
 }
 
-async function sync(userId = user.id) {
-  if (!userId) {
+async function sync(userId = user.id, isCurrent: () => boolean = () => true) {
+  if (!userId || !isCurrent()) {
     return;
   }
 
   const groups = await all(userId);
 
+  if (!isCurrent()) {
+    return;
+  }
+
   try {
     tabGroups.value = groups;
   } catch {
     window.setTimeout(() => {
-      tabGroups.value = groups;
+      if (isCurrent()) {
+        tabGroups.value = groups;
+      }
     }, 1000);
   }
 }
 
 async function startTabGroups(userId: string, isLoggedIn: Ref<boolean>) {
+  tabGroups.value = [];
+
   if (!isLoggedIn.value) {
     return;
   }
 
-  await sync(userId);
+  await sync(userId, () => isLoggedIn.value);
 }
 
 async function openNote(noteId: string, split = false) {

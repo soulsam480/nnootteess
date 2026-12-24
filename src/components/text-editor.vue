@@ -9,6 +9,8 @@ import { LanguageDescription } from "@codemirror/language";
 import { searchKeymap } from "@codemirror/search";
 import { keymap } from "@codemirror/view";
 import { useStorage } from "@vueuse/core";
+import { onBeforeUnmount, onMounted } from "vue";
+import { installMermaidLinkHandler } from "@/utils/mermaid-links";
 
 const LANG_DESCRIPTORS: LanguageDescription[] = [
   LanguageDescription.of({
@@ -69,6 +71,17 @@ const extensions = [
   keymap.of([...searchKeymap]),
   wikiLinks({ resolve: async (target) => ({ target, label: target }) }),
 ];
+
+let stopMermaidLinkHandler: (() => void) | null = null;
+
+onMounted(() => {
+  stopMermaidLinkHandler = installMermaidLinkHandler();
+});
+
+onBeforeUnmount(() => {
+  stopMermaidLinkHandler?.();
+  stopMermaidLinkHandler = null;
+});
 
 defineExpose({
   getView: () => handle.value?.view ?? null,

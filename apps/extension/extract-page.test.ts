@@ -93,6 +93,51 @@ test("extracts article markdown and metadata with Defuddle", async () => {
   expect("fullHtml" in payload).toBe(false);
 });
 
+const imageArticleHtml = `<!doctype html>
+<html lang="en">
+  <head>
+    <title>Photo Article - Example Site</title>
+    <meta name="author" content="Jane Doe" />
+    <meta property="og:image" content="https://cdn.example.com/cover.jpg" />
+  </head>
+  <body>
+    <article>
+      <h1>Photo Article</h1>
+      <figure>
+        <img src="https://cdn.example.com/hero-large.jpg" alt="Remote hero" width="1200" height="800" />
+        <figcaption>A caption under the hero image</figcaption>
+      </figure>
+      <p>First paragraph of the article with enough words for Defuddle to keep it as the main readable content.</p>
+      <p><img src="https://cdn.example.com/inline.png" alt="Inline remote image" /> Second paragraph continues after the inline image.</p>
+      <p>Closing paragraph with a <a href="/reference">link</a> and a few more words.</p>
+    </article>
+  </body>
+</html>`;
+
+test("extracts article markdown without remote image embeds", async () => {
+  const pageUrl = "https://example.com/photo-post";
+
+  const payload = await withDom(imageArticleHtml, pageUrl, async (document) => {
+    const { extractPageClip } = await import("./extract-page");
+
+    return extractPageClip({
+      document,
+      url: pageUrl,
+      title: "Photo Article - Example Site",
+      selection: "Selected quote",
+    });
+  });
+
+  expect(payload.url).toBe(pageUrl);
+  expect(payload.title).toContain("Photo Article");
+  expect(payload.content).toContain("First paragraph");
+  expect(payload.content).toContain("[link](https://example.com/reference)");
+  expect(payload.content).not.toContain("![");
+  expect(payload.content).not.toContain("<img");
+  expect(payload.content).not.toContain("cdn.example.com");
+  expect(payload.wordCount).toBeGreaterThan(0);
+});
+
 test("returns a link-only payload when nothing can be extracted", async () => {
   const pageUrl = "https://example.com/empty";
 

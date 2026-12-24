@@ -203,12 +203,20 @@ async function wrapNote(note: Note): Promise<NodeObject["value"]> {
 }
 
 async function startNotes(userId: string, isLoggedIn: Ref<boolean>) {
+  let active = true;
+
+  notes.value = { index: new Map(), notes: [] };
+
   async function sync() {
-    if (!isLoggedIn.value) {
+    if (!isLoggedIn.value || !active) {
       return;
     }
 
     const state = await all(userId);
+
+    if (!isLoggedIn.value || !active) {
+      return;
+    }
 
     notes.value = {
       index: state.reduce((acc, curr) => {
@@ -220,7 +228,18 @@ async function startNotes(userId: string, isLoggedIn: Ref<boolean>) {
     };
   }
 
-  db().map(noteQuery(userId), sync);
+  const { unsubscribe } = await db().map(noteQuery(userId), (event) => {
+    if (event.action === "initial" || !active || !isLoggedIn.value) return;
+
+    void sync();
+  });
+
+  void sync();
+
+  return () => {
+    active = false;
+    unsubscribe?.();
+  };
 }
 
 export interface NoteView {
@@ -274,17 +293,14 @@ async function useNote(id: string, onRemove: (id: string) => void): Promise<Note
         latestTimestamp = timestamp ?? null;
       }
 
-      unwrapNote(node).then(
-        (unwrapped) => {
-          if (timestamp && latestTimestamp && timestamp !== latestTimestamp) {
-            return;
-          }
+      unwrapNote(node).then((unwrapped) => {
+        if (timestamp && latestTimestamp && timestamp !== latestTimestamp) {
+          return;
+        }
 
-          note.value = unwrapped;
-          error.value = null;
-        },
-        fail,
-      );
+        note.value = unwrapped;
+        error.value = null;
+      }, fail);
       return;
     }
 
@@ -297,7 +313,8 @@ async function useNote(id: string, onRemove: (id: string) => void): Promise<Note
 
   if (result?.value) {
     arrived = true;
-    latestTimestamp = (result.timestamp as { physical: number; logical: number } | undefined) ?? null;
+    latestTimestamp =
+      (result.timestamp as { physical: number; logical: number } | undefined) ?? null;
 
     try {
       note.value = await unwrapNote(result);
@@ -381,7 +398,33 @@ async function create(name: string): Promise<NodeObject<Note>> {
   return await find(noteId);
 }
 
+async function requireOwnedNote(id: string, action: "update" | "delete"): Promise<NodeObject> {
+  const userId = user.id;
+
+  if (!userId) {
+    throw new Error("user not logged in");
+  }
+
+  const { result } = await db().get(id);
+
+  if (!result) {
+    throw new Error("note not found");
+  }
+
+  if (!result.value || (result.value.type !== "note" && result.value.type !== "code")) {
+    throw new Error("node is not a note");
+  }
+
+  if (result.value.owner !== userId) {
+    throw new Error(`not allowed to ${action} this note`);
+  }
+
+  return result;
+}
+
 async function update(id: string, note: Note): Promise<NodeObject<Note>> {
+  const existing = await requireOwnedNote(id, "update");
+
   if (!("content" in note.sec)) {
     throw new Error("content not found in sec");
   }
@@ -389,6 +432,11 @@ async function update(id: string, note: Note): Promise<NodeObject<Note>> {
   await db().put(
     await wrapNote({
       ...note,
+      name: typeof note.name === "string" ? note.name : existing.value.name,
+      owner: existing.value.owner,
+      created_at: existing.value.created_at,
+      type: existing.value.type,
+      version: existing.value.version ?? CURRENT_VERSION,
       updated_at: Date.now(),
     }),
     id,
@@ -408,6 +456,8 @@ async function find(id: string): Promise<NodeObject<Note>> {
 }
 
 async function delete_(id: string): Promise<void> {
+  await requireOwnedNote(id, "delete");
+
   return await db().remove(id);
 }
 

@@ -76,6 +76,28 @@ test("uses fallbacks, drops image fields, and sets an ISO clip timestamp", () =>
   expect(payload?.clippedAt?.endsWith("Z")).toBe(true);
 });
 
+test("strips markdown image embeds while keeping alt text and surrounding content", () => {
+  const payload = buildExtractedClipPayload(
+    {
+      title: "Images",
+      url: "https://example.com/post",
+      selection: "Quoted",
+      content:
+        "# Title\n\n![Remote hero](https://cdn.example.com/hero.jpg)\n\n[![Linked thumb](https://cdn.example.com/thumb.png)](https://example.com/link)\n\n![Reference cover][cover]\n\nBody text.",
+      wordCount: 12,
+    },
+    fallback,
+  );
+
+  expect(payload?.content).not.toContain("![");
+  expect(payload?.content).not.toContain("cdn.example.com");
+  expect(payload?.content).toContain("Title");
+  expect(payload?.content).toContain("Remote hero");
+  expect(payload?.content).toContain("[Linked thumb](https://example.com/link)");
+  expect(payload?.content).toContain("Reference cover");
+  expect(payload?.content).toContain("Body text.");
+});
+
 test("truncates oversized fields", () => {
   const longTitle = "a".repeat(CLIP_LIMITS.title + 100);
   const longContent = "b".repeat(CLIP_LIMITS.content + 100);
