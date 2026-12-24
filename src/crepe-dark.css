@@ -92,9 +92,3 @@
   --atomic-editor-hl-operator: #22d3ee;
   --atomic-editor-hl-invalid: #fca5a5;
 }
-
-body[data-editor-readonly="true"] {
-  .atomic-cm-editor .cm-content {
-    max-width: initial;
-  }
-}

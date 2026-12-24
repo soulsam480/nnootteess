@@ -3,28 +3,19 @@ export const editorReadonlyEnabled = useStorage("readonly_mode", false);
 </script>
 
 <script setup lang="ts">
-import {
-  AtomicCodeMirrorEditor,
-  mermaidBlocks,
-  useAtomicEditorHandle,
-} from "@atomic-editor/editor";
+import { AtomicCodeMirrorEditor, useAtomicEditorHandle, wikiLinks } from "@atomic-editor/editor";
 import "@atomic-editor/editor/styles.css";
 import { LanguageDescription } from "@codemirror/language";
-import { EditorSelection, Transaction } from "@codemirror/state";
-import { useStorage } from "@vueuse/core";
-import { markRaw, watch } from "vue";
-import { keymap } from "@codemirror/view";
 import { searchKeymap } from "@codemirror/search";
+import { keymap } from "@codemirror/view";
+import { useStorage } from "@vueuse/core";
 
 const LANG_DESCRIPTORS: LanguageDescription[] = [
   LanguageDescription.of({
     name: "JavaScript",
     alias: ["js", "jsx"],
     extensions: ["js", "mjs", "cjs", "jsx"],
-    load: () =>
-      import("@codemirror/lang-javascript").then((m) =>
-        m.javascript({ jsx: true })
-      ),
+    load: () => import("@codemirror/lang-javascript").then((m) => m.javascript({ jsx: true })),
   }),
   LanguageDescription.of({
     name: "TypeScript",
@@ -32,7 +23,7 @@ const LANG_DESCRIPTORS: LanguageDescription[] = [
     extensions: ["ts", "mts", "cts", "tsx"],
     load: () =>
       import("@codemirror/lang-javascript").then((m) =>
-        m.javascript({ typescript: true, jsx: true })
+        m.javascript({ typescript: true, jsx: true }),
       ),
   }),
   LanguageDescription.of({
@@ -59,7 +50,7 @@ const LANG_DESCRIPTORS: LanguageDescription[] = [
   }),
 ];
 
-const props = defineProps<{
+defineProps<{
   modelValue: string;
   noteId: string;
 }>();
@@ -69,33 +60,15 @@ const emits = defineEmits<{
   (e: "focus"): void;
 }>();
 
-const state = props.modelValue;
 const { handle } = useAtomicEditorHandle();
 
-watch(
-  () => props.modelValue,
-  (incoming) => {
-    const view = handle.value?.view;
-    if (!view || incoming === view.state.doc.toString()) return;
-
-    const { anchor, head } = view.state.selection.main;
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: incoming },
-      selection: EditorSelection.range(
-        Math.min(anchor, incoming.length),
-        Math.min(head, incoming.length),
-      ),
-      annotations: Transaction.addToHistory.of(false),
-    });
-  },
-);
-
-const extensions = markRaw([
-  keymap.of([
-    ...searchKeymap,
-  ]),
-  mermaidBlocks(),
-]);
+// The fork runtime already installs live preview, tables, images, mermaid,
+// task lists and the formatting keymaps/toolbar. Add app-level search and
+// wiki-link rendering (the fork leaves wiki links opt-in).
+const extensions = [
+  keymap.of([...searchKeymap]),
+  wikiLinks({ resolve: async (target) => ({ target, label: target }) }),
+];
 
 defineExpose({
   getView: () => handle.value?.view ?? null,
@@ -105,12 +78,12 @@ defineExpose({
 <template>
   <AtomicCodeMirrorEditor
     ref="handle"
-    :markdownSource="state"
+    :markdownSource="modelValue"
     :documentId="noteId"
     :readOnly="editorReadonlyEnabled"
-    @markdownChange='$emit("update:modelValue", $event)'
-    @focusin="$emit('focus')"
     :codeLanguages="LANG_DESCRIPTORS"
     :extensions="extensions"
+    @markdownChange="$emit('update:modelValue', $event)"
+    @focus="emits('focus')"
   />
 </template>

@@ -33,7 +33,7 @@ The app was originally written without AI assistance. Later changes may be AI-as
 ### Tech Stack
 
 - Vue 3 + TypeScript
-- Milkdown Crepe (markdown)
+- @atomic-editor/editor (CodeMirror 6 markdown with inline live preview)
 - CodeMirror 6 + Prettier (snippets)
 - GenosDB (P2P sync + vault identity)
 
