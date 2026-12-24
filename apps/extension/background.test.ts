@@ -1,17 +1,20 @@
 import { beforeEach, expect, test } from "bun:test";
-import { APP_TAB_PATTERNS, CLIP_REQUEST_KIND } from "./clip-protocol";
+import { EXTRACTION_RESULT_KEY, EXTRACTOR_FILE } from "./clip-payload";
+import { APP_TAB_PATTERNS, CLIP_REQUEST_KIND, type ClipPayload } from "./clip-protocol";
 
 type ClickListener = (tab: chrome.tabs.Tab) => unknown;
 
 interface InjectedScript {
   target: { tabId: number };
-  func: () => unknown;
+  func?: (...args: unknown[]) => unknown;
+  files?: string[];
+  args?: unknown[];
 }
 
 interface SentClipRequest {
   kind: string;
   requestId: string;
-  clip: { title: string; url: string; selection: string };
+  clip: ClipPayload;
 }
 
 const clickedListeners: ClickListener[] = [];
@@ -19,9 +22,14 @@ const executeScriptCalls: InjectedScript[] = [];
 const queryCalls: Array<{ url: string[] }> = [];
 const sendMessageCalls: Array<{ tabId: number; message: SentClipRequest }> = [];
 
-let executeScriptHandler: (
-  injection: InjectedScript,
-) => Promise<Array<{ result?: unknown }>> = async () => [{ result: "selected text" }];
+let executeScriptHandler:
+  | ((injection: InjectedScript) => Promise<Array<{ result?: unknown }>>)
+  | undefined;
+let extractionResult: unknown = null;
+let selectionResult: unknown = "selected text";
+let filesError: Error | null = null;
+let extractionReadError: Error | null = null;
+let selectionError: Error | null = null;
 let queryHandler: (query: { url: string[] }) => Promise<chrome.tabs.Tab[]> = async () => [
   appTab(10),
 ];
@@ -31,6 +39,26 @@ let sendMessageHandler: (
 ) => Promise<unknown> = async () => ({
   handled: true,
 });
+
+async function defaultExecuteScriptHandler(
+  injection: InjectedScript,
+): Promise<Array<{ result?: unknown }>> {
+  if (injection.files) {
+    if (filesError) throw filesError;
+
+    return [];
+  }
+
+  if (injection.args !== undefined) {
+    if (extractionReadError) throw extractionReadError;
+
+    return [{ result: extractionResult }];
+  }
+
+  if (selectionError) throw selectionError;
+
+  return [{ result: selectionResult }];
+}
 
 const fakeChrome = {
   action: {
@@ -43,7 +71,7 @@ const fakeChrome = {
   scripting: {
     executeScript(injection: InjectedScript) {
       executeScriptCalls.push(injection);
-      return executeScriptHandler(injection);
+      return (executeScriptHandler ?? defaultExecuteScriptHandler)(injection);
     },
   },
   tabs: {
@@ -77,6 +105,24 @@ function appTab(id: number, lastAccessed?: number): chrome.tabs.Tab {
   return tab as unknown as chrome.tabs.Tab;
 }
 
+function richExtraction() {
+  return {
+    title: "Article Title",
+    url: "https://example.com/post",
+    selection: "quoted passage",
+    content: "# Article Title\n\nBody text.",
+    author: "Jane Doe",
+    published: "2024-05-06T12:00:00Z",
+    site: "Example",
+    domain: "example.com",
+    description: "A description",
+    language: "en",
+    wordCount: 42,
+    clippedAt: "2026-12-24T10:00:00.000Z",
+    extractorType: "article",
+  };
+}
+
 async function click(tab: chrome.tabs.Tab): Promise<void> {
   await Promise.resolve(clickedListeners[0](tab));
 }
@@ -93,52 +139,125 @@ beforeEach(() => {
   executeScriptCalls.length = 0;
   queryCalls.length = 0;
   sendMessageCalls.length = 0;
-  executeScriptHandler = async () => [{ result: "selected text" }];
+  executeScriptHandler = undefined;
+  extractionResult = null;
+  selectionResult = "selected text";
+  filesError = null;
+  extractionReadError = null;
+  selectionError = null;
   queryHandler = async () => [appTab(10)];
   sendMessageHandler = async () => ({ handled: true });
+  delete (globalThis as Record<string, unknown>)[EXTRACTION_RESULT_KEY];
 });
 
-test("registers one click listener and sends a clip request to an app tab", async () => {
+test("registers one click listener and sends an extracted clip to an app tab", async () => {
   expect(clickedListeners).toHaveLength(1);
+  extractionResult = richExtraction();
 
-  let injectionResult: unknown;
-  const previousWindow = (globalThis as { window?: unknown }).window;
-  (globalThis as { window?: unknown }).window = {
-    getSelection: () => ({ toString: () => "quoted passage" }),
-  };
-  try {
-    await click(clipTab({ id: 5, title: "Reading", url: "https://example.com/post" }));
-    injectionResult = executeScriptCalls[0].func();
-  } finally {
-    if (previousWindow === undefined) delete (globalThis as { window?: unknown }).window;
-    else (globalThis as { window?: unknown }).window = previousWindow;
-  }
+  await click(clipTab({ id: 5, title: "Reading", url: "https://example.com/post" }));
 
-  expect(injectionResult).toBe("quoted passage");
-  expect(executeScriptCalls).toHaveLength(1);
-  expect(executeScriptCalls[0].target).toEqual({ tabId: 5 });
+  expect(executeScriptCalls).toHaveLength(2);
+  expect(executeScriptCalls[0]).toEqual({
+    target: { tabId: 5 },
+    files: [EXTRACTOR_FILE],
+  });
+  expect(executeScriptCalls[1].target).toEqual({ tabId: 5 });
+  expect(typeof executeScriptCalls[1].func).toBe("function");
+  expect(executeScriptCalls[1].args).toEqual([EXTRACTION_RESULT_KEY]);
   expect(queryCalls).toEqual([{ url: [...APP_TAB_PATTERNS] }]);
   expect(sendMessageCalls).toHaveLength(1);
   expect(sendMessageCalls[0].tabId).toBe(10);
   expect(sendMessageCalls[0].message).toEqual({
     kind: CLIP_REQUEST_KIND,
     requestId: expect.any(String),
-    clip: {
-      title: "Reading",
-      url: "https://example.com/post",
-      selection: "selected text",
-    },
+    clip: richExtraction(),
   });
   expect(sendMessageCalls[0].message.requestId.length).toBeGreaterThan(0);
 });
 
-test("continues with an empty selection when selection scripting fails", async () => {
-  executeScriptHandler = async () => {
-    throw new Error("Cannot access contents of the page");
+test("falls back to a link-only clip when extraction returns no payload", async () => {
+  extractionResult = null;
+
+  await click(clipTab({ id: 5, title: "Reading", url: "https://example.com/post" }));
+
+  expect(executeScriptCalls).toHaveLength(3);
+  expect(executeScriptCalls[2].args).toBeUndefined();
+  expect(sendMessageCalls[0].message.clip).toEqual({
+    title: "Reading",
+    url: "https://example.com/post",
+    selection: "selected text",
+  });
+  expect(Object.keys(sendMessageCalls[0].message.clip).sort()).toEqual([
+    "selection",
+    "title",
+    "url",
+  ]);
+});
+
+test("falls back to a link-only clip when extracted content is empty or has no words", async () => {
+  for (const extraction of [
+    { ...richExtraction(), content: "   \n\t" },
+    { ...richExtraction(), content: "", wordCount: 0 },
+    { ...richExtraction(), content: "# Heading", wordCount: 0 },
+  ]) {
+    extractionResult = extraction;
+
+    await click(clipTab({ id: 5, title: "Reading", url: "https://example.com/post" }));
+  }
+
+  expect(sendMessageCalls).toHaveLength(3);
+  for (const call of sendMessageCalls) {
+    expect(call.message.clip).toEqual({
+      title: "Reading",
+      url: "https://example.com/post",
+      selection: "quoted passage",
+    });
+  }
+});
+
+test("uses the selection from a failed extractor without reading it again", async () => {
+  extractionResult = {
+    title: "Page",
+    url: "https://example.com/post",
+    selection: "selected before extraction failed",
   };
+
+  await click(clipTab({ id: 5, title: "Reading", url: "https://example.com/post" }));
+
+  expect(executeScriptCalls).toHaveLength(2);
+  expect(sendMessageCalls[0].message.clip).toEqual({
+    title: "Reading",
+    url: "https://example.com/post",
+    selection: "selected before extraction failed",
+  });
+});
+
+test("reads and clears the injected extraction result from the page", async () => {
+  const rich = richExtraction();
+  (globalThis as Record<string, unknown>)[EXTRACTION_RESULT_KEY] = rich;
+  executeScriptHandler = async (injection) => {
+    if (injection.files) return [];
+    if (injection.args !== undefined && injection.func) {
+      return [{ result: injection.func(...injection.args) }];
+    }
+
+    return [{ result: "should not be read" }];
+  };
+
+  await click(clipTab({ id: 5, title: "Reading", url: "https://example.com/post" }));
+
+  expect(EXTRACTION_RESULT_KEY in globalThis).toBe(false);
+  expect(executeScriptCalls).toHaveLength(2);
+  expect(sendMessageCalls[0].message.clip).toEqual(richExtraction());
+});
+
+test("continues with an empty selection when extraction and selection scripting fail", async () => {
+  filesError = new Error("Cannot access contents of the page");
+  selectionError = new Error("Cannot access contents of the page");
 
   await click(clipTab({ id: 6, title: "Locked", url: "https://example.com/locked" }));
 
+  expect(executeScriptCalls).toHaveLength(2);
   expect(sendMessageCalls).toHaveLength(1);
   expect(sendMessageCalls[0].message.clip).toEqual({
     title: "Locked",
@@ -148,13 +267,20 @@ test("continues with an empty selection when selection scripting fails", async (
 });
 
 test("treats a missing or non-string selection result as empty", async () => {
-  executeScriptHandler = async () => [{ result: null }];
+  selectionResult = null;
+  await click(clipTab());
+  selectionResult = 42;
   await click(clipTab());
 
-  executeScriptHandler = async () => [];
+  executeScriptHandler = async (injection) => {
+    if (injection.files) return [];
+    if (injection.args !== undefined) return [{ result: null }];
+
+    return [];
+  };
   await click(clipTab());
 
-  expect(sendMessageCalls.map((call) => call.message.clip.selection)).toEqual(["", ""]);
+  expect(sendMessageCalls.map((call) => call.message.clip.selection)).toEqual(["", "", ""]);
 });
 
 test("uses an empty title when the tab has none", async () => {
@@ -243,7 +369,7 @@ test("ignores a repeated click on the same tab while it is still dispatching", a
   await waitFor(() => sendMessageCalls.length === 1);
 
   await click(clipTab({ id: 11, url: "https://example.org/first" }));
-  expect(executeScriptCalls).toHaveLength(1);
+  expect(executeScriptCalls).toHaveLength(3);
   expect(queryCalls).toHaveLength(1);
   expect(sendMessageCalls).toHaveLength(1);
 
@@ -252,7 +378,7 @@ test("ignores a repeated click on the same tab while it is still dispatching", a
 
   sendMessageHandler = async () => ({ handled: true });
   await click(clipTab({ id: 11, url: "https://example.org/first" }));
-  expect(executeScriptCalls).toHaveLength(2);
+  expect(executeScriptCalls).toHaveLength(6);
   expect(queryCalls).toHaveLength(2);
   expect(sendMessageCalls).toHaveLength(2);
 });
@@ -270,7 +396,9 @@ test("lets concurrent clicks on different tabs both dispatch", async () => {
   const secondClick = click(clipTab({ id: 12, url: "https://example.com/two" }));
   await waitFor(() => sendMessageCalls.length === 2);
 
-  expect(executeScriptCalls.map((call) => call.target.tabId)).toEqual([11, 12]);
+  expect(executeScriptCalls.filter((call) => call.files).map((call) => call.target.tabId)).toEqual([
+    11, 12,
+  ]);
   expect(queryCalls).toHaveLength(2);
   expect(new Set(sendMessageCalls.map((call) => call.message.requestId)).size).toBe(2);
 

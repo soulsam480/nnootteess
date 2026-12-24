@@ -61,10 +61,10 @@ await import("./content");
 const listener = runtimeListeners[0];
 const clip = { title: "Reading", url: "https://example.com/post", selection: "quoted" };
 
-function sendRequest(requestId = "request-1") {
+function sendRequest(requestId = "request-1", payload: Record<string, unknown> = clip) {
   const responses: unknown[] = [];
   const result = listener(
-    { kind: CLIP_REQUEST_KIND, requestId, clip },
+    { kind: CLIP_REQUEST_KIND, requestId, clip: payload },
     { id: "test-extension" },
     (response) => responses.push(response),
   );
@@ -169,6 +169,68 @@ test("content script timeout matches the shared protocol timeout", async () => {
   const timeout = source.match(/const RESULT_TIMEOUT_MS\s*=\s*(\d+)\s*;/)?.[1];
 
   expect(timeout).toBe(String(CLIP_RESULT_TIMEOUT_MS));
+});
+
+test("forwards extraction fields and drops malformed optional fields", () => {
+  const rich = {
+    ...clip,
+    content: "# Hello\n\nBody",
+    author: "Jane",
+    published: "2024-05-06T12:00:00Z",
+    site: "Example",
+    domain: "example.com",
+    description: "A description",
+    language: "en",
+    wordCount: 42,
+    clippedAt: "2026-12-24T10:00:00.000Z",
+    extractorType: "article",
+    extra: "dropped",
+  };
+
+  sendRequest("req-rich", rich);
+
+  expect(fakeWindow.posted).toEqual([
+    {
+      data: {
+        source: EXTENSION_MESSAGE_SOURCE,
+        kind: CLIP_REQUEST_KIND,
+        requestId: "req-rich",
+        clip: {
+          title: clip.title,
+          url: clip.url,
+          selection: clip.selection,
+          content: rich.content,
+          author: rich.author,
+          published: rich.published,
+          site: rich.site,
+          domain: rich.domain,
+          description: rich.description,
+          language: rich.language,
+          wordCount: rich.wordCount,
+          clippedAt: rich.clippedAt,
+          extractorType: rich.extractorType,
+        },
+      },
+      targetOrigin: fakeWindow.location.origin,
+    },
+  ]);
+
+  sendRequest("req-invalid", {
+    ...clip,
+    content: 123,
+    author: null,
+    site: 5,
+    wordCount: "42",
+    clippedAt: {},
+    extractorType: 7,
+  });
+
+  expect(fakeWindow.posted[1].data).toEqual({
+    source: EXTENSION_MESSAGE_SOURCE,
+    kind: CLIP_REQUEST_KIND,
+    requestId: "req-invalid",
+    clip,
+  });
 });
 
 test("answers handled false when the page never replies", async () => {

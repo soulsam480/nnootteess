@@ -6,6 +6,19 @@ const address = fixture.address;
 const CLIP_URL = "https://example.com/articles/one?token=abc#section";
 const SELECTION = "A private highlighted passage";
 
+const EMPTY_METADATA = {
+  content: "",
+  author: "",
+  published: "",
+  site: "",
+  domain: "",
+  description: "",
+  language: "",
+  wordCount: 0,
+  clippedAt: "",
+  extractorType: "",
+};
+
 const fakeUser: { id: string | null; state: "authenticated" | "inactive" | "copying" } = {
   id: address,
   state: "authenticated",
@@ -205,18 +218,36 @@ describe("createFromClip", () => {
     expect(node.value.name).toBe("My Clip");
     expect(node.value.url).toBe(CLIP_URL);
     expect(node.value.selection).toBe(SELECTION);
-    expect(node.value.sec).toEqual({ url: CLIP_URL, selection: SELECTION });
+    expect(node.value.content).toBe("");
+    expect(node.value.author).toBe("");
+    expect(node.value.wordCount).toBe(0);
+    expect(node.value.clippedAt).toBe("");
+    expect(node.value.sec).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...EMPTY_METADATA,
+    });
     expect(Object.keys(node.value).sort()).toEqual(
       [
+        "author",
+        "clippedAt",
+        "content",
         "created_at",
+        "description",
+        "domain",
+        "extractorType",
+        "language",
         "name",
         "owner",
+        "published",
         "sec",
         "selection",
+        "site",
         "type",
         "updated_at",
         "url",
         "version",
+        "wordCount",
       ].sort(),
     );
     expect(node.value.owner).toBe(address);
@@ -243,7 +274,55 @@ describe("createFromClip", () => {
     expect(stored.sec).not.toContain(SELECTION);
     expect(JSON.stringify(stored)).not.toContain(CLIP_URL);
     expect(JSON.stringify(stored)).not.toContain(SELECTION);
-    expect(open(stored.sec as string)).toEqual({ url: CLIP_URL, selection: SELECTION });
+    expect(open(stored.sec as string)).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...EMPTY_METADATA,
+    });
+  });
+
+  test("stores extracted content and metadata encrypted inside sec only", async () => {
+    const metadata = {
+      content: "# Article heading\n\nArticle body",
+      author: "Jane Doe",
+      published: "2024-05-06T12:00:00Z",
+      site: "Example Site",
+      domain: "example.com",
+      description: "A description",
+      language: "en",
+      wordCount: 123,
+      clippedAt: "2026-12-24T10:00:00.000Z",
+      extractorType: "article",
+    };
+    const node = await clipsAPI.createFromClip({
+      title: "Extracted article",
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...metadata,
+    });
+
+    expect(node.value.name).toBe("Extracted article");
+    expect(node.value.sec).toEqual({ url: CLIP_URL, selection: SELECTION, ...metadata });
+    for (const [key, value] of Object.entries(metadata)) {
+      expect(node.value[key as keyof typeof metadata]).toBe(value);
+    }
+    expect(node.value.version).toBe(1);
+
+    expect(puts).toHaveLength(1);
+    const stored = puts[0].value;
+
+    expect(Object.keys(stored).sort()).toEqual(
+      ["created_at", "name", "owner", "sec", "type", "updated_at", "version"].sort(),
+    );
+    expect(typeof stored.sec).toBe("string");
+    expect(JSON.stringify(stored)).not.toContain("Article body");
+    expect(JSON.stringify(stored)).not.toContain("Jane Doe");
+    expect(JSON.stringify(stored)).not.toContain(CLIP_URL);
+    expect(open(stored.sec as string)).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...metadata,
+    });
   });
 
   test("falls back to the url host when the title is blank", async () => {
@@ -278,7 +357,49 @@ describe("unwrap and find", () => {
 
     expect(unwrapped.value.url).toBe(CLIP_URL);
     expect(unwrapped.value.selection).toBe(SELECTION);
-    expect(unwrapped.value.sec).toEqual({ url: CLIP_URL, selection: SELECTION });
+    expect(unwrapped.value.content).toBe("");
+    expect(unwrapped.value.author).toBe("");
+    expect(unwrapped.value.wordCount).toBe(0);
+    expect(unwrapped.value.clippedAt).toBe("");
+    expect(unwrapped.value.sec).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...EMPTY_METADATA,
+    });
+  });
+
+  test("unwrapClip normalizes malformed optional fields to safe defaults", async () => {
+    const node = makeNode(
+      `${address}:clip-unwrap-malformed`,
+      {
+        type: "clip",
+        name: "Legacy",
+        owner: address,
+        version: 1,
+        created_at: 1,
+        updated_at: 1,
+        sec: seal({
+          url: CLIP_URL,
+          selection: SELECTION,
+          content: 42,
+          author: null,
+          wordCount: -5,
+          clippedAt: {},
+          description: [],
+          image: "https://example.com/cover.jpg",
+          favicon: "https://example.com/favicon.ico",
+        }),
+      },
+      1,
+    );
+
+    const unwrapped = await clipsAPI.unwrapClip(node);
+
+    expect(unwrapped.value.sec).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...EMPTY_METADATA,
+    });
   });
 
   test("find decrypts a stored clip and rejects non-clip nodes", async () => {
@@ -346,6 +467,8 @@ describe("all and startClips", () => {
     expect(list[0].value.sec).toEqual({});
     expect("url" in list[0].value).toBe(false);
     expect("selection" in list[0].value).toBe(false);
+    expect("content" in list[0].value).toBe(false);
+    expect("author" in list[0].value).toBe(false);
     expect(JSON.stringify(list[0].value)).not.toContain(CLIP_URL);
     expect(JSON.stringify(list[0].value)).not.toContain(SELECTION);
     expect(decryptCalls).toBe(decryptsBefore);
@@ -375,6 +498,7 @@ describe("all and startClips", () => {
       expect(clip.value.sec).toEqual({});
       expect("url" in clip.value).toBe(false);
       expect("selection" in clip.value).toBe(false);
+      expect("content" in clip.value).toBe(false);
     }
   });
 
@@ -406,7 +530,11 @@ describe("update and rename", () => {
     expect(renamed.value.name).toBe("New name");
     expect(renamed.value.url).toBe(CLIP_URL);
     expect(renamed.value.selection).toBe(SELECTION);
-    expect(renamed.value.sec).toEqual({ url: CLIP_URL, selection: SELECTION });
+    expect(renamed.value.sec).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...EMPTY_METADATA,
+    });
     expect(encryptCalls).toBeGreaterThan(encryptsBefore);
     expect(puts).toHaveLength(2);
 
@@ -416,7 +544,57 @@ describe("update and rename", () => {
     expect("url" in stored).toBe(false);
     expect("selection" in stored).toBe(false);
     expect(stored.sec).not.toBe(firstSec);
-    expect(open(stored.sec as string)).toEqual({ url: CLIP_URL, selection: SELECTION });
+    expect(open(stored.sec as string)).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...EMPTY_METADATA,
+    });
+  });
+
+  test("update preserves extracted content and metadata and re-encrypts sec", async () => {
+    const metadata = {
+      content: "Original content",
+      author: "Jane Doe",
+      published: "2024-05-06",
+      site: "Example",
+      domain: "example.com",
+      description: "Desc",
+      language: "en",
+      wordCount: 50,
+      clippedAt: "2026-12-24T10:00:00.000Z",
+      extractorType: "article",
+    };
+    const created = await clipsAPI.createFromClip({
+      title: "Original",
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...metadata,
+    });
+    const found = await clipsAPI.find(created.id);
+    const nextContent = "Edited content";
+    const updated = await clipsAPI.update(created.id, {
+      ...found.value,
+      content: nextContent,
+      sec: { ...found.value.sec, content: nextContent },
+    });
+
+    expect(updated.value.content).toBe(nextContent);
+    expect(updated.value.author).toBe("Jane Doe");
+    expect(updated.value.sec).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...metadata,
+      content: nextContent,
+    });
+    expect(Object.keys(puts[1].value).sort()).toEqual(
+      ["created_at", "name", "owner", "sec", "type", "updated_at", "version"].sort(),
+    );
+    expect(open(puts[1].value.sec as string)).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...metadata,
+      content: nextContent,
+    });
   });
 
   test("update requires sec and re-encrypts changed url and selection", async () => {
@@ -441,15 +619,23 @@ describe("update and rename", () => {
       name: "Updated",
       url: nextUrl,
       selection: nextSelection,
-      sec: { url: nextUrl, selection: nextSelection },
+      sec: { ...found.value.sec, url: nextUrl, selection: nextSelection },
     });
 
     expect(updated.value.name).toBe("Updated");
     expect(updated.value.url).toBe(nextUrl);
     expect(updated.value.selection).toBe(nextSelection);
-    expect(updated.value.sec).toEqual({ url: nextUrl, selection: nextSelection });
+    expect(updated.value.sec).toEqual({
+      url: nextUrl,
+      selection: nextSelection,
+      ...EMPTY_METADATA,
+    });
     expect(encryptCalls).toBeGreaterThan(encryptsBefore);
-    expect(open(puts[1].value.sec as string)).toEqual({ url: nextUrl, selection: nextSelection });
+    expect(open(puts[1].value.sec as string)).toEqual({
+      url: nextUrl,
+      selection: nextSelection,
+      ...EMPTY_METADATA,
+    });
   });
 
   test("update rejects non-http(s) urls before writing", async () => {
@@ -466,7 +652,7 @@ describe("update and rename", () => {
         clipsAPI.update(created.id, {
           ...found.value,
           url,
-          sec: { url, selection: SELECTION },
+          sec: { ...found.value.sec, url, selection: SELECTION },
         }),
       ).rejects.toThrow("clip URL must be a valid http or https URL");
     }
@@ -486,7 +672,11 @@ describe("update and rename", () => {
     expect(unchanged.value.name).toBe("Original");
     expect(unchanged.value.url).toBe(CLIP_URL);
     expect(unchanged.value.selection).toBe(SELECTION);
-    expect(unchanged.value.sec).toEqual({ url: CLIP_URL, selection: SELECTION });
+    expect(unchanged.value.sec).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...EMPTY_METADATA,
+    });
   });
 });
 
@@ -519,7 +709,32 @@ describe("useClip", () => {
     expect(view.clip.value?.value.name).toBe("Saved");
     expect(view.clip.value?.value.url).toBe(CLIP_URL);
     expect(view.clip.value?.value.selection).toBe(SELECTION);
-    expect(view.clip.value?.value.sec).toEqual({ url: CLIP_URL, selection: SELECTION });
+    expect(view.clip.value?.value.sec).toEqual({
+      url: CLIP_URL,
+      selection: SELECTION,
+      ...EMPTY_METADATA,
+    });
+  });
+
+  test("loads extracted content and metadata through useClip", async () => {
+    const created = await clipsAPI.createFromClip({
+      title: "Saved article",
+      url: CLIP_URL,
+      selection: SELECTION,
+      content: "Body",
+      author: "Jane",
+      wordCount: 1,
+      clippedAt: "2026-12-24T10:00:00.000Z",
+    });
+
+    const view = await clipsAPI.useClip(created.id, () => {});
+
+    expect(view.error.value).toBeNull();
+    expect(view.clip.value?.value.content).toBe("Body");
+    expect(view.clip.value?.value.author).toBe("Jane");
+    expect(view.clip.value?.value.wordCount).toBe(1);
+    expect(view.clip.value?.value.clippedAt).toBe("2026-12-24T10:00:00.000Z");
+    expect(view.clip.value?.value.sec.content).toBe("Body");
   });
 
   test("reports an error when the node is not a clip", async () => {
