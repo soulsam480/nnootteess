@@ -7,12 +7,25 @@ import { onBeforeUnmount, ref, Ref, shallowRef, ShallowRef } from "vue";
 
 export const CURRENT_VERSION = 1;
 
-export interface ClipSec {
+export interface ClipMetadata {
+  content: string;
+  author: string;
+  published: string;
+  site: string;
+  domain: string;
+  description: string;
+  language: string;
+  wordCount: number;
+  clippedAt: string;
+  extractorType: string;
+}
+
+export interface ClipSec extends ClipMetadata {
   url: string;
   selection: string;
 }
 
-export interface Clip {
+export interface Clip extends ClipMetadata {
   type: "clip";
   name: string;
   url: string;
@@ -24,7 +37,7 @@ export interface Clip {
   sec: ClipSec;
 }
 
-export type TListClip = Omit<Clip, "url" | "selection" | "sec"> & {
+export type TListClip = Omit<Clip, "url" | "selection" | keyof ClipMetadata | "sec"> & {
   url?: string;
   selection?: string;
   sec: Partial<ClipSec>;
@@ -35,11 +48,11 @@ export interface IClipsState {
   index: Map<string, NodeObject<TListClip>>;
 }
 
-export interface CreateClipInput {
+export type CreateClipInput = {
   title: string;
   url: string;
   selection: string;
-}
+} & Partial<ClipMetadata>;
 
 export interface ClipView {
   clip: ShallowRef<NodeObject<Clip> | undefined>;
@@ -50,6 +63,27 @@ const clips = shallowRef<IClipsState>({
   index: new Map(),
   clips: [],
 });
+
+function normalizeClipMetadata(value: unknown): ClipMetadata {
+  const input = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const wordCount = input.wordCount;
+
+  return {
+    content: typeof input.content === "string" ? input.content : "",
+    author: typeof input.author === "string" ? input.author : "",
+    published: typeof input.published === "string" ? input.published : "",
+    site: typeof input.site === "string" ? input.site : "",
+    domain: typeof input.domain === "string" ? input.domain : "",
+    description: typeof input.description === "string" ? input.description : "",
+    language: typeof input.language === "string" ? input.language : "",
+    wordCount:
+      typeof wordCount === "number" && Number.isFinite(wordCount) && wordCount >= 0
+        ? Math.trunc(wordCount)
+        : 0,
+    clippedAt: typeof input.clippedAt === "string" ? input.clippedAt : "",
+    extractorType: typeof input.extractorType === "string" ? input.extractorType : "",
+  };
+}
 
 function requireHttpUrl(value: string): URL {
   const url = parseHttpUrl(value);
@@ -71,7 +105,7 @@ async function unwrapClip(clip: NodeObject): Promise<NodeObject<Clip>> {
     ...rest
   } = clip;
 
-  const unwrapped = (await sm().decryptDataForCurrentUser(sec)) as ClipSec | null;
+  const unwrapped = (await sm().decryptDataForCurrentUser(sec)) as Record<string, unknown> | null;
 
   if (!unwrapped || typeof unwrapped.url !== "string" || typeof unwrapped.selection !== "string") {
     throw new Error("clip sec is malformed");
@@ -79,12 +113,20 @@ async function unwrapClip(clip: NodeObject): Promise<NodeObject<Clip>> {
 
   requireHttpUrl(unwrapped.url);
 
+  const metadata = normalizeClipMetadata(unwrapped);
+  const normalizedSec: ClipSec = {
+    ...metadata,
+    url: unwrapped.url,
+    selection: unwrapped.selection,
+  };
+
   return {
     ...rest,
     value: {
       ...restValue,
       version: restValue.version ?? CURRENT_VERSION,
-      sec: unwrapped,
+      sec: normalizedSec,
+      ...metadata,
       url: unwrapped.url,
       selection: unwrapped.selection,
     },
@@ -92,7 +134,22 @@ async function unwrapClip(clip: NodeObject): Promise<NodeObject<Clip>> {
 }
 
 async function wrapClip(clip: Clip): Promise<NodeObject["value"]> {
-  const { sec, url: _url, selection: _selection, ...restValue } = clip;
+  const {
+    sec,
+    url: _url,
+    selection: _selection,
+    content: _content,
+    author: _author,
+    published: _published,
+    site: _site,
+    domain: _domain,
+    description: _description,
+    language: _language,
+    wordCount: _wordCount,
+    clippedAt: _clippedAt,
+    extractorType: _extractorType,
+    ...restValue
+  } = clip;
 
   return {
     ...restValue,
@@ -142,11 +199,8 @@ async function all(userId: string): Promise<NodeObject<TListClip>[]> {
   });
 }
 
-async function createFromClip({
-  title,
-  url,
-  selection,
-}: CreateClipInput): Promise<NodeObject<Clip>> {
+async function createFromClip(input: CreateClipInput): Promise<NodeObject<Clip>> {
+  const { title, url, selection } = input;
   const userId = user.id;
 
   if (!userId) {
@@ -157,20 +211,22 @@ async function createFromClip({
 
   const name = clipName(title, parsedUrl, url);
   const now = Date.now();
+  const metadata = normalizeClipMetadata(input);
+  const sec: ClipSec = { ...metadata, url, selection };
+  const clip: Clip = {
+    type: "clip",
+    name,
+    ...metadata,
+    url,
+    selection,
+    created_at: now,
+    updated_at: now,
+    owner: userId,
+    version: CURRENT_VERSION,
+    sec,
+  };
 
-  const clipId = await db().put(
-    await wrapClip({
-      type: "clip",
-      name,
-      url,
-      selection,
-      created_at: now,
-      updated_at: now,
-      owner: userId,
-      version: CURRENT_VERSION,
-      sec: { url, selection },
-    } satisfies Clip),
-  );
+  const clipId = await db().put(await wrapClip(clip));
 
   return await find(clipId);
 }
@@ -183,9 +239,13 @@ async function update(id: string, clip: Clip): Promise<NodeObject<Clip>> {
   requireHttpUrl(clip.sec.url);
   requireHttpUrl(clip.url);
 
+  const metadata = normalizeClipMetadata(clip.sec);
+
   await db().put(
     await wrapClip({
       ...clip,
+      ...metadata,
+      sec: { ...metadata, url: clip.sec.url, selection: clip.sec.selection },
       updated_at: Date.now(),
     }),
     id,

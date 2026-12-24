@@ -7,6 +7,18 @@ const EXTENSION_SOURCE = "notesx2-extension";
 const APP_SOURCE = "notesx2-app";
 const RESULT_TIMEOUT_MS = 400;
 
+const OPTIONAL_STRING_FIELDS = [
+  "content",
+  "author",
+  "published",
+  "site",
+  "domain",
+  "description",
+  "language",
+  "clippedAt",
+  "extractorType",
+] as const;
+
 interface ClipRequest {
   requestId: string;
   clip: ClipPayload;
@@ -19,14 +31,24 @@ function readClipRequest(message: unknown): ClipRequest | null {
   if (candidate.kind !== REQUEST_KIND || typeof candidate.requestId !== "string") return null;
   if (!candidate.clip || typeof candidate.clip !== "object") return null;
 
-  const clip = candidate.clip as { title?: unknown; url?: unknown; selection?: unknown };
+  const clip = candidate.clip as Record<string, unknown>;
+  const forwarded: ClipPayload = {
+    title: typeof clip.title === "string" ? clip.title : "",
+    url: typeof clip.url === "string" ? clip.url : "",
+    selection: typeof clip.selection === "string" ? clip.selection : "",
+  };
+
+  for (const field of OPTIONAL_STRING_FIELDS) {
+    if (typeof clip[field] === "string") forwarded[field] = clip[field] as string;
+  }
+
+  if (typeof clip.wordCount === "number") {
+    forwarded.wordCount = clip.wordCount;
+  }
+
   return {
     requestId: candidate.requestId,
-    clip: {
-      title: typeof clip.title === "string" ? clip.title : "",
-      url: typeof clip.url === "string" ? clip.url : "",
-      selection: typeof clip.selection === "string" ? clip.selection : "",
-    },
+    clip: forwarded,
   };
 }
 

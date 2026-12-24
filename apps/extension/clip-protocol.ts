@@ -18,6 +18,16 @@ export interface ClipPayload {
   title: string;
   url: string;
   selection: string;
+  content?: string;
+  author?: string;
+  published?: string;
+  site?: string;
+  domain?: string;
+  description?: string;
+  language?: string;
+  wordCount?: number;
+  clippedAt?: string;
+  extractorType?: string;
 }
 
 export interface ClipRequestMessage {

@@ -49,6 +49,94 @@ test("parseClipMessage rejects a missing or empty requestId", () => {
   expect(parseClipMessage({ ...valid, requestId: 42 })).toBeNull();
 });
 
+const richClip = {
+  title: "Clip title",
+  url: "https://example.com/page",
+  selection: "selected text",
+  content: "# Heading\n\nBody",
+  author: "Jane Doe",
+  published: "2024-05-06T12:00:00Z",
+  site: "Example",
+  domain: "example.com",
+  description: "Description",
+  language: "en",
+  wordCount: 42,
+  clippedAt: "2026-12-24T10:00:00.000Z",
+  extractorType: "article",
+};
+
+test("parseClipMessage accepts optional extraction fields", () => {
+  expect(parseClipMessage({ ...valid, clip: richClip })).toEqual({
+    requestId: "req-1",
+    clip: richClip,
+  });
+  expect(
+    parseClipMessage({
+      ...valid,
+      clip: { ...richClip, content: "", author: "", extractorType: "" },
+    }),
+  ).toEqual({
+    requestId: "req-1",
+    clip: {
+      ...richClip,
+      content: "",
+      author: "",
+      extractorType: "",
+    },
+  });
+  expect(
+    parseClipMessage({
+      ...valid,
+      clip: { ...valid.clip, content: undefined, author: undefined, wordCount: undefined },
+    }),
+  ).toEqual({
+    requestId: "req-1",
+    clip: valid.clip,
+  });
+});
+
+test("parseClipMessage rejects malformed or oversized optional fields", () => {
+  const invalidClips: Array<Record<string, unknown>> = [
+    { ...valid.clip, content: 1 },
+    { ...valid.clip, content: "a".repeat(1_000_001) },
+    { ...valid.clip, author: null },
+    { ...valid.clip, author: "a".repeat(2_001) },
+    { ...valid.clip, description: "a".repeat(10_001) },
+    { ...valid.clip, clippedAt: "not a date" },
+    { ...valid.clip, clippedAt: 123 },
+    { ...valid.clip, clippedAt: "a".repeat(65) },
+    { ...valid.clip, extractorType: 42 },
+    { ...valid.clip, wordCount: "42" },
+    { ...valid.clip, wordCount: -1 },
+    { ...valid.clip, wordCount: 1.5 },
+    { ...valid.clip, wordCount: Number.NaN },
+    { ...valid.clip, wordCount: 10_000_001 },
+    { ...valid.clip, title: "a".repeat(2_001) },
+    { ...valid.clip, selection: "a".repeat(1_000_001) },
+    { ...valid.clip, url: "https://example.com/" + "a".repeat(8_200) },
+  ];
+
+  for (const clip of invalidClips) {
+    expect(parseClipMessage({ ...valid, clip })).toBeNull();
+  }
+});
+
+test("parseClipMessage ignores image and favicon fields", () => {
+  expect(
+    parseClipMessage({
+      ...valid,
+      clip: {
+        ...valid.clip,
+        image: "https://example.com/cover.jpg",
+        favicon: "https://example.com/favicon.ico",
+      },
+    }),
+  ).toEqual({
+    requestId: "req-1",
+    clip: valid.clip,
+  });
+});
+
 test("parseClipMessage rejects malformed clips and non-http urls", () => {
   expect(parseClipMessage({ ...valid, clip: undefined })).toBeNull();
   expect(parseClipMessage({ ...valid, clip: "clip" })).toBeNull();
