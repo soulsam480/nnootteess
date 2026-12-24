@@ -2,7 +2,7 @@
 import * as clipsAPI from "@/storage/clips";
 import * as notesAPI from "@/storage/notes";
 import { closeNote, lastFocusedTab } from "@/storage/tabGroups";
-import { formatClipDate } from "@/utils/clip-date";
+import { formatClipPublishedDate, formatClipTimestamp } from "@/utils/clip-date";
 import { watchDebounced } from "@vueuse/core";
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, unref, watch } from "vue";
 import CarbonCheckmark from "~icons/carbon/checkmark";
@@ -193,10 +193,6 @@ const hasClipDetails = computed(() => {
   );
 });
 
-function displayDate(value: string | number, dateOnly = false): string {
-  return formatClipDate(value, dateOnly);
-}
-
 const metadataItems = computed(() => {
   const value = clip.value?.value;
 
@@ -211,12 +207,18 @@ const metadataItems = computed(() => {
   }
 
   if (value.author) items.push(value.author);
-  if (value.published) items.push(displayDate(value.published, true));
+
+  if (value.published) {
+    const published = formatClipPublishedDate(value.published);
+
+    if (published) items.push(published);
+  }
+
   if (value.wordCount > 0) items.push(`${value.wordCount.toLocaleString()} words`);
 
-  const clipped = value.clippedAt || value.created_at;
+  const clipped = formatClipTimestamp(value.clippedAt) || formatClipTimestamp(value.created_at);
 
-  if (clipped) items.push(`Clipped ${displayDate(clipped)}`);
+  if (clipped) items.push(`Clipped ${clipped}`);
 
   return items;
 });
